@@ -24,7 +24,7 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH แบบอ่านอย่างเดียว<small>BluPanel Desktop · 0.1.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH แบบอ่านอย่างเดียว<small>BluPanel Desktop · 0.2.0</small></div></div>
 </aside>
 <main>
 <header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
@@ -63,6 +63,7 @@
 <div class="fingerprint"><strong>SSH Host Key</strong><code id="fingerprint"></code></div>
 <label id="confirmRow"><input type="checkbox" id="confirmed"> ตรวจแล้วว่าตรงกับลายนิ้วมือจากผู้ให้บริการหรือคอนโซลเครื่อง</label>
 <button type="button" id="choose"><svg><use href="#lock"/></svg><span id="file">เลือกไฟล์ Private Key</span></button>
+<label id="rememberKeyRow"><input type="checkbox" id="rememberKey" checked> จำตำแหน่งไฟล์กุญแจสำหรับเครื่องนี้</label>
 <label>รหัสปลดล็อกกุญแจ (ถ้ามี)<input type="password" autocomplete="off" id="pass"></label>
 </div>
 <label class="check" id="rememberRow"><input type="checkbox" id="remember" checked> จำที่อยู่ ผู้ใช้ และลายนิ้วมือบนเครื่องนี้</label>

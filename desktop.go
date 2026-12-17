@@ -13,11 +13,12 @@ import (
 )
 
 type Desktop struct {
-	ctx     context.Context
-	mu      sync.Mutex
-	path    string
-	profile Profile
-	key     ssh.Signer
+	ctx      context.Context
+	mu       sync.Mutex
+	path     string
+	selected Profile
+	profile  Profile
+	key      ssh.Signer
 }
 
 func (d *Desktop) Inspect(t Target) (string, error) {
@@ -26,7 +27,7 @@ func (d *Desktop) Inspect(t Target) (string, error) {
 }
 
 // Only the OS file chooser supplies a filename. The webview gets the basename.
-func (d *Desktop) ChooseKey() (string, error) {
+func (d *Desktop) ChooseKey(p Profile) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	path, err := runtime.OpenFileDialog(d.ctx, runtime.OpenDialogOptions{Title: "เลือก SSH Private Key"})
@@ -34,6 +35,7 @@ func (d *Desktop) ChooseKey() (string, error) {
 		return "", err
 	}
 	d.path = path
+	d.selected = p
 	return filepath.Base(path), nil
 }
 
@@ -64,18 +66,27 @@ func loadKey(path, pass string) (ssh.Signer, error) {
 	return key, nil
 }
 
-func (d *Desktop) Connect(p Profile, pass string) (Snapshot, error) {
+func (d *Desktop) Connect(p Profile, pass string, rememberPath bool) (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.selected != p || d.path == "" {
+		return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
+	}
 	key, err := loadKey(d.path, pass)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	v, err := readServer(p, key)
 	if err == nil {
+		if rememberPath {
+			if saveKeyPath(p, d.path) != nil {
+				v.Warning = "เชื่อมต่อได้ แต่บันทึกตำแหน่งไฟล์ไม่ได้"
+			}
+		}
 		d.key = key
 		d.profile = p
 		d.path = ""
+		d.selected = Profile{}
 	}
 	return v, err
 }
@@ -91,5 +102,6 @@ func (d *Desktop) Disconnect() {
 	defer d.mu.Unlock()
 	d.key = nil
 	d.path = ""
+	d.selected = Profile{}
 	d.profile = Profile{}
 }

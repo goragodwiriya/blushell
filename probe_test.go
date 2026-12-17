@@ -47,19 +47,27 @@ func TestLocalSSH(t *testing.T) {
 	if err != nil {
 		t.Skip("use tests/openssh.sh")
 	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	d := &Desktop{path: os.Getenv("BLU_TEST_KEY")}
 	target := Target{"127.0.0.1", port, os.Getenv("BLU_TEST_USER")}
 	fp, err := d.Inspect(target)
 	if err != nil || fp != os.Getenv("BLU_TEST_FP") {
 		t.Fatal(fp, err)
 	}
-	if _, err = d.Connect(Profile{target, "wrong"}, "test-only"); !errors.Is(err, changed) {
+	d.selected = Profile{target, "wrong"}
+	if _, err = d.Connect(d.selected, "test-only", true); !errors.Is(err, changed) {
 		t.Fatal(err)
 	}
-	if _, err = d.Connect(Profile{target, fp}, "incorrect"); err == nil {
+	p := Profile{target, fp}
+	d.selected = p
+	if _, err = d.Connect(p, "incorrect", true); err == nil {
 		t.Fatal("accepted invalid passphrase")
 	}
-	v, err := d.Connect(Profile{target, fp}, "test-only")
+	name, _ := keyRecord(p)
+	if _, err := os.Stat(name); !os.IsNotExist(err) {
+		t.Fatal("saved on failed login")
+	}
+	v, err := d.Connect(p, "test-only", true)
 	if err != nil || v.Hostname == "" || v.Memory == 0 || v.Disk == 0 {
 		t.Fatal("connect", err)
 	}
@@ -69,5 +77,55 @@ func TestLocalSSH(t *testing.T) {
 	d.Disconnect()
 	if _, err = d.Refresh(); err == nil {
 		t.Fatal("refresh after disconnect")
+	}
+	restarted := &Desktop{}
+	if file, err := restarted.SavedKey(p); err != nil || file != "client" {
+		t.Fatal(file, err)
+	}
+	if _, err := restarted.Connect(p, "test-only", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := restarted.ForgetKey(p); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := restarted.SavedKey(p); err != nil || file != "" {
+		t.Fatal("key path retained")
+	}
+	if _, err := os.Stat(os.Getenv("BLU_TEST_KEY")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestKeyReference(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AppData", dir)
+	key := dir + "/test-key"
+	if err := os.WriteFile(key, []byte("fake key contents"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p := Profile{Target{"example.com", 22, "admin"}, "pin"}
+	if err := saveKeyPath(p, key); err != nil {
+		t.Fatal(err)
+	}
+	name, _ := keyRecord(p)
+	b, err := os.ReadFile(name)
+	if err != nil || string(b) != key {
+		t.Fatal("expected only a file path")
+	}
+	d := &Desktop{}
+	for _, other := range []Profile{{p.Target, "new pin"}, {Target{"example.com", 23, "admin"}, "pin"}, {Target{"example.com", 22, "user"}, "pin"}} {
+		if f, err := d.SavedKey(other); f != "" || err != nil {
+			t.Fatal("reused key from another profile")
+		}
+	}
+	if f, err := d.SavedKey(p); f != "test-key" || err != nil {
+		t.Fatal(f, err)
+	}
+	if err := os.Remove(key); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SavedKey(p); err == nil || d.path != "" {
+		t.Fatal("stale key")
 	}
 }

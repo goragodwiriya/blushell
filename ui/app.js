@@ -101,10 +101,18 @@ function showTrust(saved){
   $('confirmRow').hidden=saved;
   $('next').textContent='เชื่อมต่อ';
 }
+async function restoreKey(p){
+  $('rememberKey').checked=p.rememberKey!==false;
+  const file=await api.SavedKey(p);
+  if(file){
+    picked=true;
+    $('file').textContent=file+' · เปลี่ยนไฟล์';
+  }
+}
 function openForm(p){
   if(busy)return;
   $('connect').reset();$('error').textContent='';$('file').textContent='เลือกไฟล์ Private Key';
-  picked=false;draft=p||null;
+  picked=false;draft=p||null;$('rememberKeyRow').hidden=false;
   $('dialogTitle').textContent=p?'เชื่อมต่อเซิร์ฟเวอร์':'เพิ่มเซิร์ฟเวอร์';
   $('target').disabled=false;$('confirmed').required=false;
   $('trust').hidden=true;$('remove').hidden=!p;$('rememberRow').hidden=!!p;
@@ -114,6 +122,7 @@ function openForm(p){
     showTrust(true);
   }
   $('dialog').showModal();
+  if(p)run(()=>restoreKey(p),true);
 }
 function lock(value){
   busy=value;
@@ -144,21 +153,30 @@ $('connect').onsubmit=e=>{
       }catch(err){$('target').disabled=false;throw err;}
       draft={Target:t,Fingerprint:fp};
       showTrust(!!existing);
+      const saved=profiles.find(p=>address(p.Target)===address(t));
+      if(saved)await restoreKey(saved);
       return;
     }
     if(!picked)throw Error('กรุณาเลือกไฟล์ Private Key');
     const pass=$('pass').value;$('pass').value='';
-    data=await api.Connect(draft,pass);
-    current=draft;
-    if($('remember').checked){
+    const remember=$('remember').checked;
+    const rememberKey=remember && $('rememberKey').checked;
+    data=await api.Connect(draft,pass,rememberKey);
+    current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey};
+    if(remember){
       profiles=profiles.filter(p=>address(p.Target)!==address(current.Target));
       profiles.unshift(current);save();
     }
     $('dialog').close();render();
+    if(data.Warning)notify(data.Warning);
+    if(remember&&!rememberKey){
+      try {await api.ForgetKey(current);}catch(err){notify(String(err));}
+    }
   },true);
 };
+$('remember').onchange=()=>{$('rememberKeyRow').hidden=!$('remember').checked;};
 $('choose').onclick=()=>run(async()=>{
-  const file=await api.ChooseKey();
+  const file=await api.ChooseKey(draft);
   if(file){picked=true;$('file').textContent=file;}
 },true);
 $('dialog').oncancel=e=>{if(busy)e.preventDefault();};
@@ -172,6 +190,7 @@ async function disconnect(){
 }
 $('disconnect').onclick=$('demo').onclick=()=>run(disconnect);
 $('remove').onclick=()=>run(async()=>{
+  await api.ForgetKey(draft);
   if(current===draft)await disconnect();
   profiles=profiles.filter(p=>p!==draft);save();sidebar();$('dialog').close();
 },true);

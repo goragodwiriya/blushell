@@ -30,6 +30,7 @@ type Profile struct {
 }
 type Service struct{ Name, State, Detail string }
 type Snapshot struct {
+	Warning                            string
 	Hostname, OS, Kernel               string
 	Uptime, Cores                      int64
 	CPU                                float64
