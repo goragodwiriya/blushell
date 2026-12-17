@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BluPanel Desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="server" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h1M6 17.5h1"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5.5V12Q4 19 12 22Q20 19 20.5 12V5.5Z M8 12l3 3 5-6"/></symbol>
+<symbol id="reload" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M4 8a8.5 8.5 0 0 1 16 3M20 16a8.5 8.5 0 0 1-16-3"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></symbol>
+</defs>
+</svg>
+<aside>
+<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><path fill="#4384ff" d="M2 4h19a8 8 0 0 1 0 16H2z"/><path fill="#74cafe" d="M2 16h23a8 8 0 0 1 0 16H2z"/><path fill="#174bcc" d="M2 16h26l-7 4H2z"/><path d="M10 10h9M10 25h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>BluPanel</div>
+<button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่มเซิร์ฟเวอร์</button>
+<h4>เซิร์ฟเวอร์ของฉัน</h4>
+<div id="servers"></div>
+<button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH แบบอ่านอย่างเดียว<small>BluPanel Desktop · 0.1.0</small></div></div>
+</aside>
+<main>
+<header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
+<div class="body">
+<section class="heading">
+<div><h1 id="host"></h1><div class="muted" id="sub"></div></div>
+<div class="tools">
+<button id="disconnect" hidden>ตัดการเชื่อมต่อ</button>
+<button id="refresh"><svg><use href="#reload"/></svg>รีเฟรช</button>
+</div>
+</section>
+<div id="notice" role="status" hidden></div>
+<section id="meters"></section>
+<div class="panes">
+<section class="panel services">
+<div class="bar"><h2>บริการระบบ <span id="count"></span></h2>
+<label class="search"><svg><use href="#search"/></svg><input id="query" type="search" placeholder="ค้นหาบริการ" aria-label="ค้นหาบริการ"></label></div>
+<div class="filters"><button data-state="all">ทั้งหมด</button><button data-state="active">ทำงาน</button><button data-state="failed">ขัดข้อง</button><button data-state="other">อื่น ๆ</button></div>
+<div class="scroll"><table><thead><tr><th>ชื่อบริการ</th><th>สถานะ</th><th>สถานะย่อย</th></tr></thead><tbody></tbody></table>
+<div id="empty"></div></div>
+</section>
+<section class="panel details"><h2>ข้อมูลเครื่อง</h2><dl id="info"></dl>
+<div id="stamp"></div></section>
+</div>
+</div>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><form id="connect">
+<h2 id="dialogTitle">เพิ่มเซิร์ฟเวอร์</h2>
+<p>เชื่อมต่อด้วย SSH เพื่ออ่านสถานะ Linux โดยตรง</p>
+<fieldset id="target">
+<div class="pair"><label>IP หรือชื่อโฮสต์<input required id="address" placeholder="server.example.com" maxlength="253" autocomplete="off"></label>
+<label>พอร์ต<input required type="number" id="port" min="1" max="65535" value="22"></label></div>
+<label>ผู้ใช้ SSH<input required id="user" autocomplete="off" placeholder="ubuntu" maxlength="64"></label>
+</fieldset>
+<div id="trust" hidden>
+<div class="fingerprint"><strong>SSH Host Key</strong><code id="fingerprint"></code></div>
+<label id="confirmRow"><input type="checkbox" id="confirmed"> ตรวจแล้วว่าตรงกับลายนิ้วมือจากผู้ให้บริการหรือคอนโซลเครื่อง</label>
+<button type="button" id="choose"><svg><use href="#lock"/></svg><span id="file">เลือกไฟล์ Private Key</span></button>
+<label>รหัสปลดล็อกกุญแจ (ถ้ามี)<input type="password" autocomplete="off" id="pass"></label>
+</div>
+<label class="check" id="rememberRow"><input type="checkbox" id="remember" checked> จำที่อยู่ ผู้ใช้ และลายนิ้วมือบนเครื่องนี้</label>
+<div class="error" id="error" role="alert"></div>
+<footer><button type="button" id="remove" hidden>ลบจากรายการ</button><button type="button" id="cancel">ยกเลิก</button><button type="submit" id="next" class="primary">ตรวจสอบ SSH</button></footer>
+</form></dialog>
+<script src="app.js"></script>
+</body></html>

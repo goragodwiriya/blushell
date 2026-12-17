@@ -1,0 +1,4 @@
+/dist/
+*.key
+*.pem
+.env

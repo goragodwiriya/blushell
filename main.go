@@ -1,0 +1,26 @@
+package main
+
+import (
+	"context"
+	"embed"
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"log"
+)
+
+//go:embed all:ui
+var assets embed.FS
+
+func main() {
+	app := &Desktop{}
+	err := wails.Run(&options.App{
+		Title: "BluPanel Desktop", Width: 1220, Height: 820, MinWidth: 920, MinHeight: 680,
+		AssetServer: &assetserver.Options{Assets: assets},
+		OnStartup:   func(ctx context.Context) { app.ctx = ctx },
+		Bind:        []interface{}{app},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+}
