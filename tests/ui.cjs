@@ -27,7 +27,9 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Operations:async()=>[
       {Group:'web',Code:'new-proxy',Label:'เพิ่ม Proxy',Fields:'engine domain port',Write:true,Sudo:true},
       {Group:'web',Code:'web-logs',Label:'ติดตาม Log',Fields:'engine domain',Write:false,Sudo:true},
-      {Group:'db',Code:'db-list',Label:'รายชื่อฐาน MariaDB',Fields:'',Write:false,Sudo:true}
+      {Group:'db',Code:'db-list',Label:'รายชื่อฐาน MariaDB',Fields:'',Write:false,Sudo:true},
+      {Group:'backup',Code:'db-backup',Label:'สำรอง MariaDB พร้อม SHA256',Fields:'database name',Write:true,Sudo:false},
+      {Group:'db',Code:'db-grant',Label:'ให้สิทธิ์บัญชี MariaDB เดิม',Fields:'database dbuser grant',Write:true,Sudo:true}
     ],
     Hosting:async group=>{window.inventoryReads=(window.inventoryReads||0)+1;return {Source:'NO_PANEL',Rows:[['app.example.org','nginx',null,'enabled',null,'Desktop']]};},
     Tools:async()=>{window.probes=(window.probes||0)+1;return {space:true,versions:true};},
@@ -77,6 +79,17 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
           f('studio','studio.example.com','error','/home/studio/logs/studio.example.com/error.log')]};},
     LogFiles:async()=>[{Path:'/var/log/auth.log',Size:10,Readable:false},{Path:'/var/log/syslog',Size:2048,Readable:true}],
     SaveLog:async(name,text)=>{window.savedLog=[name,text];return true;},
+    DBOverview:async sudo=>{window.dbCalls=[...(window.dbCalls||[]),['overview',sudo]];return {Version:'10.11.14-MariaDB-0ubuntu0.24.04.1',Panel:true,Error:'',
+      Databases:[{Name:'information_schema',Charset:'utf8mb3',Tables:80,Size:0,System:true,Owner:''},{Name:'shop_db',Charset:'utf8mb4',Tables:2,Size:2097152,Owner:'shop',System:false},{Name:'blog',Charset:'utf8mb4',Tables:1,Size:1024,Owner:'',System:false}],
+      Accounts:[{User:'shop',Host:'localhost',Owner:'shop'},{User:'root',Host:'localhost',Owner:''}]};},
+    DBTables:async(sudo,db)=>{window.dbCalls.push(['tables',db]);return {Failed:-1,Statements:[{SQL:'tables',Done:true,Affected:-1,Results:[{Columns:['name','type','engine','row_estimate','size','collation','updated','comment'],
+      Rows:[['orders','BASE TABLE','InnoDB','1200','65536','utf8mb4_general_ci','2026-12-18 10:00:00',''],['v_sales','VIEW',null,null,null,null,null,'VIEW']]}]}]};},
+    DBTable:async q=>{window.dbCalls.push(['table',q.Table,q.Offset,q.Order,q.Desc]);return {Error:'',More:q.Offset===0,Create:'CREATE TABLE `orders` (`id` int)',
+      Columns:{Columns:[],Rows:[['id','int(11)','int','NO','PRI',null,'auto_increment',''],['note','text','text','YES','',null,'','<b>x</b>']]},
+      Indexes:{Columns:['name','unique','columns','type'],Rows:[['PRIMARY','UNIQUE','id','BTREE']]},
+      Rows:{Columns:['id','note'],Rows:[[String(q.Offset+1),null],[String(q.Offset+2),'<i class=injected>x</i>']]}};},
+    DBQuery:async q=>{window.dbQueries=[...(window.dbQueries||[]),q];return {Failed:1,Error:"ERROR 1146 (42S02): Table 'shop_db.nope' doesn't exist",Elapsed:120,Partial:false,Statements:[
+      {SQL:'SELECT id FROM orders',Done:true,Affected:-1,Results:[{Columns:['id'],Rows:[['1'],[null]],Truncated:false}]},{SQL:'SELECT * FROM nope',Done:false,Affected:-1,Results:[]}]};},
     CheckHealth:async sudo=>{window.healthChecks=[...(window.healthChecks||[]),sudo];return {Root:false,Checked:1766059200,Skipped:['ค่าตั้ง SSH'],Findings:[
       {ID:'failed:nginx.service',Level:'critical',Group:'services',Title:'บริการขัดข้อง: nginx',Detail:'หยุดด้วยข้อผิดพลาด',Evidence:['bind() failed <b>'],
         Fixes:[{Label:'เริ่มใหม่',Kind:'command',Code:'health/restart',Target:'nginx.service',Write:true},{Label:'เปิดใน Log',Kind:'log',Code:'journal',Unit:'nginx.service'}]},
@@ -114,7 +127,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await shown('#welcome'),true);
   assert.equal(await shown('#meters'),false);
   assert.equal(await shown('#noServers'),true);
-  for(const id of ['#users','#healthTab','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
+  for(const id of ['#users','#healthTab','#dbTab','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
   assert.equal(await page.$eval('#mode',n=>n.textContent),'ยังไม่เชื่อมต่อ');
   assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/web-01|ข้อมูลตัวอย่าง|192\.0\.2\.10/);
   await page.click('#welcomeHosting');
@@ -226,6 +239,55 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.evaluate(()=>window.healthChecks.length),1);
   await page.click('#healthSudo');
   await page.waitForFunction(()=>window.healthChecks.at(-1)===true&&!busy);
+  await page.click('#overview');
+  // Database manager: browse, sort, page, structure, console and history.
+  await page.click('#dbTab');
+  await page.waitForSelector('#dbList .dbItem');
+  assert.deepEqual(await page.$$eval('#dbList .dbItemName',n=>n.map(x=>x.textContent)),['blog','shop_db','information_schema']);
+  assert.match(await page.$eval('#dbStatus',n=>n.textContent),/^MariaDB 10\.11\.14$/);
+  assert.equal(await page.$$eval('#dbView .dbGrid',g=>g.length),2);
+  await page.type('#dbFind','shop');
+  assert.equal(await page.$$eval('#dbList .dbItem',n=>n.length),1);
+  await page.click('#dbList .dbItem');
+  await page.waitForFunction(()=>document.querySelectorAll('#dbView tbody tr').length===2&&!busy);
+  assert.equal(await page.$eval('#dbCrumb',n=>n.textContent),'ฐานข้อมูลทั้งหมด›shop_db');
+  assert.match(await page.$eval('#dbActions',n=>n.textContent),/สำรอง MariaDB/);
+  assert.doesNotMatch(await page.$eval('#dbActions',n=>n.textContent),/ให้สิทธิ์/);
+  await page.click('#dbView tbody tr .linkButton');
+  await page.waitForFunction(()=>dbView&&!busy);
+  assert.equal(await page.$('#dbView .injected'),null);
+  assert.equal(await page.$eval('#dbView tbody tr:nth-child(1) td:nth-child(2)',n=>n.textContent),'NULL');
+  await page.click('#dbView th:nth-child(1)');
+  await page.waitForFunction(()=>!busy&&window.dbCalls.at(-1)[3]==='id');
+  await page.click('#dbView th:nth-child(1)');
+  await page.waitForFunction(()=>!busy&&window.dbCalls.at(-1)[4]===true);
+  const pager=await page.$$('#dbView .dbPager .linkButton');
+  await pager[1].click();
+  await page.waitForFunction(()=>!busy&&window.dbCalls.at(-1)[2]===100);
+  assert.match(await page.$eval('#dbView .dbPager',n=>n.textContent),/แถว 101–102/);
+  await page.click('#dbTabs [data-mode=structure]');
+  await page.waitForSelector('#dbView .dbCreate');
+  assert.equal(await page.$('#dbView b'),null);
+  await page.click('#navBack');
+  await page.waitForFunction(()=>dbMode==='rows'&&!busy);
+  await page.click('#dbTabs [data-mode=sql]');
+  await page.type('#dbQuery','SELECT id FROM orders; SELECT * FROM nope');
+  await page.keyboard.down('Control');await page.keyboard.press('Enter');await page.keyboard.up('Control');
+  await page.waitForSelector('#dbResults .dbResult.failed');
+  assert.deepEqual(await page.evaluate(()=>{const q=window.dbQueries[0];return [q.Database,q.Write,q.Sudo];}),['shop_db',false,false]);
+  assert.match(await page.$eval('#dbResults',n=>n.textContent),/1 \/ 2 คำสั่ง.*doesn't exist.*2 แถว.*ผิดพลาด/);
+  await page.click('#dbWrite');
+  await page.click('#dbRun');
+  await page.waitForFunction(()=>document.getElementById('actionDialog').open);
+  assert.equal(await page.$eval('#preview',n=>n.textContent),'SELECT id FROM orders; SELECT * FROM nope');
+  await page.click('#dismiss');
+  assert.equal(await page.evaluate(()=>window.dbQueries.length),1);
+  await page.click('#dbRun');
+  await page.waitForFunction(()=>document.getElementById('actionDialog').open);
+  await page.click('#apply');
+  await page.waitForFunction(()=>window.dbQueries.length===2&&!busy);
+  assert.equal(await page.evaluate(()=>window.dbQueries[1].Write),true);
+  await page.click('#dbWrite');
   await page.click('#overview');
   // Multiple independently timed watches must leave the current workspace intact.
   await page.evaluate(()=>{
@@ -598,6 +660,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, log viewer, server health, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

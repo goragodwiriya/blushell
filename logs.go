@@ -485,7 +485,7 @@ func (d *Desktop) runLog(script string, sudo bool, limit int64) ([]byte, string,
 		return fail(errors.New("Log มีขนาดเกินกำหนด ลองลดจำนวนบรรทัด"))
 	}
 	waitErr := s.Wait()
-	message := strings.TrimSpace(cleanLine(strings.SplitN(strings.TrimSpace(stderr.String()), "\n", 2)[0]))
+	message := firstLine(stderr.String())
 	if waitErr != nil {
 		if sudo && strings.Contains(stderr.String(), "password") {
 			return nil, "", errors.New("sudo ต้องใช้รหัสผ่าน ตั้ง NOPASSWD สำหรับบัญชีนี้ หรืออ่านโดยไม่ใช้ sudo")
@@ -495,7 +495,12 @@ func (d *Desktop) runLog(script string, sudo bool, limit int64) ([]byte, string,
 		}
 		return nil, message, errors.New(message)
 	}
-	return data, message, nil
+	// The whole of stderr (at most 4 KiB): a script may print a note before the line that matters.
+	return data, strings.TrimSpace(stderr.String()), nil
+}
+
+func firstLine(s string) string {
+	return strings.TrimSpace(cleanLine(strings.SplitN(strings.TrimSpace(s), "\n", 2)[0]))
 }
 
 type limitedBuffer struct{ bytes.Buffer }
@@ -521,6 +526,7 @@ func (d *Desktop) ReadLog(q LogQuery) (LogResult, error) {
 	if err != nil {
 		return LogResult{}, err
 	}
+	warning = firstLine(warning)
 	result, err := parseLog(data, q)
 	if err != nil {
 		return LogResult{}, err
@@ -682,7 +688,7 @@ func (d *Desktop) SaveLog(name, text string) (bool, error) {
 	if !filepath.IsLocal(base) {
 		base = "log.txt"
 	}
-	local, err := runtime.SaveFileDialog(d.ctx, runtime.SaveDialogOptions{Title: "บันทึก Log เป็นไฟล์ใหม่", DefaultFilename: base})
+	local, err := runtime.SaveFileDialog(d.ctx, runtime.SaveDialogOptions{Title: "บันทึกเป็นไฟล์ใหม่", DefaultFilename: base})
 	if err != nil || local == "" {
 		return false, err
 	}

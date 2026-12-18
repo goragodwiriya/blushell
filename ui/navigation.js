@@ -31,6 +31,8 @@ function captureView(){
       return {...view,label:'Log'};
     case 'healthPage':
       return {...view,label:'ตรวจสุขภาพ'};
+    case 'dbPage':
+      return {...view,label:['ฐานข้อมูล',dbName,dbTableName].filter(Boolean).join(' · '),db:dbName,table:dbTableName,mode:dbMode,offset:dbOffset,order:dbOrder,desc:dbDesc};
   }
 }
 function updateArrows(){
@@ -77,6 +79,9 @@ function restoreView(view,folder){
     case 'filePage':
       if(folder)renderFolder(folder);
       $('location').value=folderPath;
+      break;
+    case 'dbPage':
+      restoreDatabase(view);
       break;
     case 'consolePage':
       document.body.classList.toggle('wideTerminal',view.wide);

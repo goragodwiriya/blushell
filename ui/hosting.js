@@ -125,6 +125,7 @@ function resourceActions(row,values){
     if(op)items.push([op.Label,back=>taskForm(op,values,back)]);
   }
   if(current&&category==='web'&&row[5]==='BluHost'&&row[1])items.push(['ดู Log ของเว็บนี้',()=>openLogs({customer:String(row[1]),domain:String(row[0])})]);
+  if(current&&category==='db'&&row[0])items.push(['เปิดในหน้าฐานข้อมูล',()=>openDatabases(String(row[0]))]);
   if(current&&category==='customers')items.push(['ดู Log ของลูกค้า',()=>openLogs({customer:String(row[0])})]);
   if(current&&values.engine)items.push(['เปิดโฟลเดอร์เว็บ Static / PHP',()=>openFiles('/var/www/blu-'+values.domain+'/public')]);
   if(current&&values.engine)items.push(['ไฟล์ตั้งค่า',back=>showText('/etc/'+values.engine+'/sites-available/blu-'+values.domain+'.conf',back)]);

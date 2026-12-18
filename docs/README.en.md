@@ -1,8 +1,8 @@
-# BluPanel Desktop 0.12.0
+# BluPanel Desktop 0.13.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
-[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [User directory](users.png) · [Overview](overview.png) · [Logs](logs.png) · [Health](health.png)
+[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [User directory](users.png) · [Overview](overview.png) · [Logs](logs.png) · [Health](health.png) · [Databases](database.png)
 
 ## Back and forward
 
@@ -14,7 +14,7 @@ Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+L
 
 ## Connecting
 
-Without a connection the app shows a start page and the saved servers. There is no sample profile or sample data. The health, accounts, SFTP, log and terminal tabs appear after connecting. The tools and hosting views still preview commands beforehand.
+Without a connection the app shows a start page and the saved servers. There is no sample profile or sample data. The health, accounts, databases, SFTP, log and terminal tabs appear after connecting. The tools and hosting views still preview commands beforehand.
 
 1. Open `dist/BluPanelDesktop` on x86-64 Linux with GTK 3 and WebKitGTK 4.1, or `dist/BluPanelDesktop.exe` on Windows x64 with WebView2. The Windows binary is unsigned and has not been run on Windows.
 2. Select **เพิ่มเซิร์ฟเวอร์**, enter host, SSH port and username and select **ตรวจสอบ SSH**. Compare the SHA256 fingerprint with a trusted provider or console value. Host key verification is independent of OpenSSH config and known_hosts. Investigate any mismatch before removing and recreating the profile.
@@ -58,6 +58,7 @@ Open **เครื่องมือ** before connecting to preview commands. W
 | Tools → services and schedules | Check failed services, follow the journal, list sessions, login history and timers, view or edit Cron, list available apt/dnf updates |
 | Tools → web, databases and containers | Find runtimes including PHP, Node.js, Python, Go, Java, .NET, Ruby and Rust, check Nginx/Apache and certificates, open MariaDB/psql, list Docker/Podman containers |
 | SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
+| Databases | Browse MariaDB/MySQL databases, tables, rows and structure with BluHost owners, run read-only SQL or confirmed changes, and back up a database |
 | Health | Check disks, memory, load, failed units, web configuration, certificates, updates, the firewall and web scanners, with fix buttons that preview each command |
 | Logs | Read the whole systemd journal or one unit, kernel messages, BluHost customers’ site and PHP logs and files in /var/log, filter by level and text, follow new lines and save to a file |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
@@ -101,6 +102,21 @@ There are three kinds of fix. Fixed commands, such as restarting a unit, `certbo
 The check is read-only and uses the log viewer's connection. Fix commands come from a fixed set and every target is validated: a unit name, a mount point, or an address that must be public, so private, loopback or malformed addresses cannot be blocked. Before blocking, make sure the address is not a CDN, a proxy or your own. The block button appears only while UFW is active. Allow the SSH port before enabling UFW, and confirm your key works before disabling password login.
 
 Web configuration, certificates, SSH settings, UFW status and customer access logs need root. With another account tick **sudo**, which uses `sudo -n` as in the log viewer. The page lists the checks it skipped. For accounts other than root the command dialog offers **ใช้ sudo บนเครื่องปลายทาง** (use sudo), ticked already when the check used sudo.
+
+## Databases
+
+[Database view](database.png)
+
+The **ฐานข้อมูล** (databases) tab works with MariaDB and MySQL through the server's own `mariadb` or `mysql` client. No database port or extra software is needed.
+
+1. The list on the left shows every database with its tables, size and the BluHost customer who owns it (read from `/var/lib/phpcp/panel.db`). System schemas come last. The overview also lists database accounts and their customers. Click an @localhost account to see its grants.
+2. Pick a database to see its tables, type, engine, estimated rows, size and last update. The buttons above reuse the hosting tasks **สำรอง MariaDB พร้อม SHA256** (backup with checksum to `~/blu-backups`), **ตรวจตาราง** (check tables) and **ให้สิทธิ์บัญชี** (grant), each previewed before it runs.
+3. Pick a table to page through its **ข้อมูล** (rows), 100 at a time. Click a column header to sort, or save the page as CSV. Text over 2,000 characters is cut, and binary values show their first 48 bytes in hex. **โครงสร้าง** (structure) shows columns, indexes and the `CREATE TABLE` statement.
+4. **SQL** runs up to 50 statements, with Ctrl+Enter. Each statement shows its own results (up to 1,000 rows) or the rows it changed. Statements after a failure do not run. The SQL text stays in memory until you disconnect and is never written to disk.
+
+The SQL console is read-only by default. It accepts only SELECT, SHOW, DESCRIBE, EXPLAIN, WITH, VALUES, TABLE, HELP and USE, refuses `INTO OUTFILE` and executable `/*! */` comments, and runs in a `READ ONLY` session as a second guard. To change data tick **อนุญาตให้แก้ไขข้อมูล** (allow changes). The app then asks you to confirm the SQL and enables `sql_safe_updates`, so UPDATE and DELETE need a key in WHERE or a LIMIT. `DELIMITER` is not supported; create procedures and triggers in the terminal.
+
+SQL is sent base64-encoded on stdin to `mariadb --binary-mode`, so client commands such as `\!`, `system` and `source` do not run, and `LOCAL INFILE` is off. Results are read as XML, which tells NULL apart from the text "NULL". Each statement stops after 25 seconds and the whole result is capped at 8 MiB. It uses the log viewer's SSH connection. As root the app connects over unix_socket, then tries `/etc/mysql/debian.cnf`. With another account tick **sudo** (`sudo -n`) or set up that account's `~/.my.cnf`.
 
 ## Log viewer
 
@@ -175,9 +191,10 @@ make linux
 make windows
 sh tests/openssh.sh
 sh tests/customer-source.sh
+sh tests/mariadb.sh
 node tests/ui.cjs
 ```
 
-The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. Customer tests use sqlite3 with a temporary fixture. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
+The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. Customer tests use sqlite3 with a temporary fixture. `tests/mariadb.sh` starts a throwaway MariaDB as the current user on a private socket, leaves the system database server alone, and skips when mariadbd is not installed. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
 
 Tests exercise PTY startup and resize, a disk usage command, temporary SFTP transfers and file operations, password login against a disposable SSH fixture and UI confirmation without modifying real users or services. The app bundles CodeMirror 5.65.20, jsdiff 8.0.4, xterm.js 6.0.0 and addon-fit 0.11.0 with licenses in `ui/vendor/`.

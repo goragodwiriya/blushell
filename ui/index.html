@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="fleet.css">
 <link rel="stylesheet" href="logs.css">
 <link rel="stylesheet" href="health.css">
+<link rel="stylesheet" href="database.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -33,7 +34,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.12.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.13.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -51,7 +52,7 @@
 </section>
 <div id="notice" role="status" hidden></div>
 <nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="healthTab">ตรวจสุขภาพ <span id="healthCount"></span></button><button id="users">บัญชีผู้ใช้</button>
-<button id="hostingTab">โฮสติ้ง</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<button id="hostingTab">โฮสติ้ง</button><button id="dbTab">ฐานข้อมูล</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
 <section id="hostingPage" hidden>
 <div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
 <div class="hostingLayout">
@@ -121,6 +122,25 @@
 <div id="healthList"></div>
 <details id="healthPassed" hidden><summary></summary><div id="healthOk"></div></details>
 <div class="foot"><span>ตรวจแบบอ่านอย่างเดียว · ปุ่มแก้ไขแสดงคำสั่งให้ตรวจก่อนเรียกใช้ทุกครั้ง</span></div>
+</section>
+<section id="dbPage" hidden>
+<div class="dbBar"><nav id="dbCrumb" aria-label="ตำแหน่งฐานข้อมูล"></nav><span id="dbStatus" class="muted"></span>
+<label class="logCheck" title="ใช้ sudo -n ต้องตั้ง NOPASSWD ไว้ แอปไม่ถามรหัสผ่าน"><input type="checkbox" id="dbSudo"> sudo</label>
+<button id="dbReload" title="อ่านรายการฐานใหม่" aria-label="อ่านรายการฐานใหม่">↻</button></div>
+<div class="dbLayout">
+<div class="panel dbSide"><label class="search"><svg><use href="#search"/></svg><input id="dbFind" type="search" placeholder="ค้นหาฐานหรือลูกค้า" aria-label="ค้นหาฐานข้อมูล"></label><div id="dbList"></div></div>
+<div class="dbMain">
+<div class="dbHead"><div id="dbTabs" class="tabs"></div><div id="dbActions"></div></div>
+<div id="dbView" class="panel"></div>
+<div id="dbSql" class="panel" hidden>
+<textarea id="dbQuery" spellcheck="false" placeholder="SELECT * FROM ตาราง LIMIT 100;" aria-label="คำสั่ง SQL"></textarea>
+<div class="dbRunBar"><button class="primary" id="dbRun" title="Ctrl+Enter">เรียก SQL</button>
+<label class="logCheck"><input type="checkbox" id="dbWrite"> อนุญาตให้แก้ไขข้อมูล</label><span id="dbTarget" class="muted"></span></div>
+<div id="dbResults"></div>
+</div>
+</div>
+</div>
+<div class="foot"><span>เรียกดูแบบอ่านอย่างเดียว · SQL Console แสดงได้ 1,000 แถวต่อผลลัพธ์ และหยุดคำสั่งที่นานเกิน 25 วินาที</span></div>
 </section>
 <section id="logPage" hidden>
 <div class="logBar">
@@ -308,5 +328,6 @@
 <script src="fleet.js"></script>
 <script src="logs.js"></script>
 <script src="health.js"></script>
+<script src="database.js"></script>
 <script src="app.js"></script>
 </body></html>
