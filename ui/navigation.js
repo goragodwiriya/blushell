@@ -4,7 +4,7 @@ const previousViews=[],nextViews=[];
 let activePage='';
 const scrollAreas={
   dashboard:'#dashboard .scroll',accounts:'#accounts .scroll',
-  hostingPage:'#inventoryScroll',filePage:'.fileTable',consolePage:'#shellTabs'
+  hostingPage:'#inventoryScroll',filePage:'.fileTable',logPage:'#logOutput',consolePage:'#shellTabs'
 };
 function accountKey(a){
   return a?JSON.stringify([a.UID,a.Name,a.Customer]):'';
@@ -27,6 +27,8 @@ function captureView(){
       return activeShell?.id?{...view,label:activeShell.label,shell:activeShell.id,wide:document.body.classList.contains('wideTerminal')}:null;
     case 'toolPage':
       return {...view,label:'เครื่องมือ'};
+    case 'logPage':
+      return {...view,label:'Log'};
   }
 }
 function updateArrows(){

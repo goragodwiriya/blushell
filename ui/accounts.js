@@ -1,12 +1,4 @@
 'use strict';
-const sampleDirectory={Panel:true,Self:'ubuntu',UIDMin:1000,UIDMax:60000,Accounts:[
-  {Name:'example',UID:1003,GID:1003,Customer:'example',Status:'active',Sites:3,Groups:'example,sftp',Home:'/home/example',Shell:'/usr/sbin/nologin'},
-  {Name:'studio',UID:1004,GID:1004,Customer:'studio',Status:'suspended',Sites:1,Groups:'studio',Home:'/home/studio',Shell:'/bin/false'},
-  {Name:'ubuntu',UID:1000,GID:1000,Groups:'ubuntu,sudo,adm',Home:'/home/ubuntu',Shell:'/bin/bash',Sessions:1},
-  {Name:'root',UID:0,GID:0,Groups:'root',Home:'/root',Shell:'/bin/bash'},
-  {Name:'www-data',UID:33,GID:33,Groups:'www-data',Home:'/var/www',Shell:'/usr/sbin/nologin'},
-  {Name:'deploy',UID:1001,GID:1001,Groups:'deploy',Home:'/home/deploy',Shell:'/bin/bash'}
-]};
 let directory=null, selection=null, accountFilter='all';
 function viewAccounts(show){
   page(show?'accounts':'dashboard');
@@ -20,7 +12,7 @@ function resetAccounts(){
 function showAccounts(refresh=false){
   viewAccounts(true);
   if(directory&&!refresh)return;
-  if(!current){directory=sampleDirectory;renderAccounts();return;}
+  if(!current)return;
   run(async()=>{
     $('source').textContent='กำลังอ่านบัญชีผ่าน SSH…';
     try{
@@ -60,7 +52,7 @@ function renderAccounts(){
     b.onclick=()=>{if(accountFilter===k)return;saveView();accountFilter=k;selection=null;renderAccounts();};
     filters.append(b);
   }
-  $('source').textContent=!current?'ข้อมูลตัวอย่าง':directory.Panel?'อ่านบัญชี Linux และลูกค้า BluPanel แล้ว':'อ่านได้เฉพาะ Linux · ไม่มีข้อมูลลูกค้า BluPanel หรือสิทธิ์ไม่เพียงพอ ติดป้ายลูกค้าเองได้ในโปรไฟล์';
+  $('source').textContent=directory.Panel?'อ่านบัญชี Linux และลูกค้า BluPanel แล้ว':'อ่านได้เฉพาะ Linux · ไม่มีข้อมูลลูกค้า BluPanel หรือสิทธิ์ไม่เพียงพอ ติดป้ายลูกค้าเองได้ในโปรไฟล์';
   const query=$('findUser').value.trim().toLowerCase();
   const list=all.filter(a=>matches(a,accountFilter)&&[a.Name,a.Customer,a.Groups,a.UID,a.Shell].join(' ').toLowerCase().includes(query));
   function priority(a){return a.Name===directory.Self?0:customer(a)?1:signals(a).length?2:kind(a)==='regular'?3:4;}

@@ -1,0 +1,41 @@
+#logPage{margin-top:14px}
+.logBar{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px 10px;margin-bottom:10px}
+.logBar label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.logBar select,.logBar input:not([type=checkbox]){font:inherit;font-size:14px;color:inherit;background:#fff;border:1px solid #d8e1ee;border-radius:8px;padding:7px 9px;min-width:0}
+#logUnit{width:175px}
+.logBar .search{flex-direction:row;align-items:center}
+.logBar .search input{border:0;padding:0;border-radius:0}
+#logFile{max-width:330px}
+.logBar button{padding:7px 12px;flex:none}
+.logBar .logCheck{flex-direction:row;align-items:center;gap:6px;font-size:13px;color:#33465f;padding-bottom:8px}
+.logFilter{align-items:center}
+.logFilter .search{width:240px;max-width:none;padding:6px 10px;background:#fff}
+.logFilter .logCheck{padding:0}
+#logCount{margin-right:auto;font-size:13px}
+#logFollow.following{background:#def7ef;border-color:#9fdcc8;color:#00765c}
+#logFollow.following:before{content:"";width:7px;height:7px;border-radius:50%;background:#0ab488}
+#logOutput{background:#0d192c;color:#d5e2f5;height:calc(100vh - 420px);min-height:280px;border-radius:12px;overflow:auto;padding:10px 0;font:13px/1.55 "DejaVu Sans Mono",Consolas,monospace;user-select:text;outline:none}
+#logOutput:focus-visible{box-shadow:0 0 0 2px var(--blue)}
+.logLine{display:flex;gap:10px;padding:0 14px;white-space:pre;min-width:max-content}
+#logOutput.wrap .logLine{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.logLine:hover{background:#17294a}
+.logLine time{color:#7f93b3;flex:none}
+.logLine .lvl{flex:none;width:6ch;font-weight:400;color:#7f93b3}
+.logLine .src{flex:none;color:#86b6ff}
+#logOutput.wrap .logLine .msg{min-width:0}
+.logLine.lv0,.logLine.lv1,.logLine.lv2,.logLine.lv3{color:#ff9ca4}
+.logLine.lv0 .lvl,.logLine.lv1 .lvl,.logLine.lv2 .lvl,.logLine.lv3 .lvl{color:#ff6b78;font-weight:700}
+.logLine.lv4{color:#ffd58a}
+.logLine.lv4 .lvl{color:#ffbf47;font-weight:700}
+.logLine.lv5 .lvl{color:#8fe3c8}
+.logLine.lv7{color:#8b9bb4}
+.logLine mark{background:#ffe066;color:#10203b;border-radius:2px}
+.logLine.marker{color:#7fd7ff;justify-content:center;padding:4px 14px;font-style:italic}
+.logLine.pending{opacity:.6}
+.logEmpty{color:#8b9bb4;text-align:center;padding:40px 12px}
+#dashboard:not(.offline) #welcome,#dashboard.offline>:not(#welcome){display:none!important}
+#welcome{margin-top:22px;padding:30px 32px;max-width:760px}
+#welcome h2{font-size:21px;margin-bottom:8px}
+#welcome ul{margin:18px 0 0;padding-left:20px;color:var(--muted);font-size:14px;line-height:1.8}
+.welcomeActions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#noServers{color:#92a8c8;font-size:13px;padding:4px 13px}

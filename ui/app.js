@@ -1,14 +1,10 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const api = window.go?.main?.Desktop;
-const sample = {
-  Hostname:'web-01', OS:'Ubuntu 24.04 LTS', Kernel:'6.8.0-55-generic', Uptime:1075100,
-  CPU:24.8, Cores:4, Memory:8388608, MemoryUsed:4739564,
-  Disk:83886080, DiskUsed:26214400, Systemd:true,
-  Services:['nginx','mariadb','php8.3-fpm','redis-server','ssh','cron','fail2ban','systemd-resolved']
-    .map((name,i)=>({Name:name+'.service',State:i===3?'failed':i===6?'inactive':'active',Detail:i===3?'failed':i===6?'dead':'running'}))
-};
-let current=null, data=sample, filter='all', draft=null, busy=false, picked=false;
+// Without a connection there is no server data at all, not even an example.
+const idle=()=>({Services:[],Systemd:false});
+const idleText='เลือกเครื่องที่บันทึกไว้ทางซ้าย หรือเพิ่มเซิร์ฟเวอร์ใหม่';
+let current=null, data=idle(), filter='all', draft=null, busy=false, picked=false;
 const storage='blu-ssh-profiles-v1';
 let profiles=[];
 async function loadProfiles(){
@@ -42,9 +38,9 @@ function element(tag,text,cls){
 function address(t){return t.User+'@'+(t.Host.includes(':')?'['+t.Host+']':t.Host)+':'+t.Port;}
 function sidebar(){
   $('servers').replaceChildren();
+  $('noServers').hidden=profiles.length>0;
   for(const p of profiles){
-    const b=$('demo').cloneNode(true);
-    b.removeAttribute('id');
+    const b=$('serverItem').content.firstElementChild.cloneNode(true);
     b.classList.toggle('selected',current===p);
     b.querySelector('span').replaceChildren(p.Target.Host,element('small',p.Target.User+' · '+p.Target.Port));
     b.onclick=()=>openForm(p,true);
@@ -54,7 +50,6 @@ function sidebar(){
     const group=element('div',null,'profile');
     group.append(b,menu);$('servers').append(group);
   }
-  $('demo').classList.toggle('selected',!current);
 }
 function services(){
   const q=$('query').value.toLowerCase().trim();
@@ -78,12 +73,12 @@ function services(){
 }
 function render(reset=true){
   const t=current?.Target;
-  $('crumb').textContent=t?.Host||'web-01';
-  $('host').textContent=data.Hostname;
-  $('sub').textContent=current?address(t):'ลองสำรวจหน้าจอ หรือเพิ่มเซิร์ฟเวอร์เพื่อดูข้อมูลจริง';
+  $('crumb').textContent=t?.Host||'ยังไม่ได้เชื่อมต่อ';
+  $('host').textContent=current?data.Hostname:'ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์';
+  $('sub').textContent=current?address(t):idleText;
+  $('dashboard').classList.toggle('offline',!current);
   $('disconnect').hidden=$('refresh').hidden=!current;
-  if(!data.TerminalOnly)readings();
-  if(!current)demoTelemetry();
+  if(current&&!data.TerminalOnly)readings();
   setMode();
   $('count').textContent=data.Systemd?data.Services.length:'–';
   if(reset){resetAccounts();filter='all';tab(false);}else services();
@@ -109,15 +104,15 @@ function readings(){
   for(const [key,value] of [
     ['ระบบปฏิบัติการ',data.OS],['Kernel',data.Kernel],
     ['เปิดใช้งานมาแล้ว',Math.floor(mins/1440)+' วัน '+Math.floor(mins/60)%24+' ชม. '+mins%60+' นาที'],
-    ['ปลายทาง SSH',t?address(t):'ubuntu@192.0.2.10:22']
+    ['ปลายทาง SSH',address(t)]
   ]){
     const group=element('div');
     group.append(element('dt',key),element('dd',value));
     $('info').append(group);
   }
-  mainReadingTime=current?new Date():null;
+  mainReadingTime=new Date();
   updateFleetMain();
-  $('stamp').textContent=current?'อ่านล่าสุด '+new Date().toLocaleTimeString('th-TH'):'ยังไม่ได้เชื่อมต่อเครื่องจริง';
+  $('stamp').textContent='อ่านล่าสุด '+mainReadingTime.toLocaleTimeString('th-TH');
 }
 function showTrust(saved){
   $('target').disabled=true;
@@ -156,7 +151,7 @@ function openForm(p,quick=false){
       if(quick&&picked){
         $('sub').textContent='กำลังเชื่อมต่อ '+address(p.Target);
         try{await connect();}finally{
-          $('sub').textContent=current?address(current.Target):'ลองสำรวจหน้าจอ หรือเพิ่มเซิร์ฟเวอร์เพื่อดูข้อมูลจริง';
+          $('sub').textContent=current?address(current.Target):idleText;
         }
       }else $('dialog').showModal();
     }catch(err){$('dialog').showModal();throw err;}
@@ -263,9 +258,12 @@ async function disconnect(){
   clearWorkspace();
   stopLoop();
   await api?.Disconnect();
-  current=null;data=sample;notify();render();return true;
+  current=null;data=idle();historyPoints=[];mainReadingTime=null;notify();render();return true;
 }
-$('disconnect').onclick=$('demo').onclick=()=>run(disconnect);
+$('disconnect').onclick=()=>run(disconnect);
+$('welcomeAdd').onclick=()=>openForm();
+$('welcomeTools').onclick=()=>$('toolTab').click();
+$('welcomeHosting').onclick=()=>$('hostingTab').click();
 $('remove').onclick=()=>run(async()=>{
   if(!await ask('ลบโปรไฟล์',address(draft.Target)+' · ไฟล์กุญแจต้นฉบับจะยังอยู่','ลบโปรไฟล์'))return;
   if(current&&address(current.Target)===address(draft.Target)&&!await disconnect())return;

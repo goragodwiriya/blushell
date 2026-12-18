@@ -11,6 +11,17 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   page.on('pageerror',e=>errors.push(e.message));
   await page.evaluateOnNewDocument(()=>{
    window.typed=[];
+   const snapshot={Hostname:'web-01',OS:'Ubuntu 24.04 LTS',Kernel:'6.8.0-55-generic',Uptime:1075100,CPU:24.8,Cores:4,
+    Memory:8388608,MemoryUsed:4739564,Disk:83886080,DiskUsed:26214400,Systemd:true,
+    Services:['nginx','mariadb','redis-server'].map((name,i)=>({Name:name+'.service',State:i===2?'failed':'active',Detail:i===2?'failed':'running'}))};
+   const accounts={Panel:true,Self:'ubuntu',UIDMin:1000,UIDMax:60000,Accounts:[
+    {Name:'example',UID:1003,GID:1003,Customer:'example',Status:'active',Sites:3,Groups:'example,sftp',Home:'/home/example',Shell:'/usr/sbin/nologin'},
+    {Name:'studio',UID:1004,GID:1004,Customer:'studio',Status:'suspended',Sites:1,Groups:'studio',Home:'/home/studio',Shell:'/bin/false'},
+    {Name:'ubuntu',UID:1000,GID:1000,Groups:'ubuntu,sudo,adm',Home:'/home/ubuntu',Shell:'/bin/bash',Sessions:1},
+    {Name:'root',UID:0,GID:0,Groups:'root',Home:'/root',Shell:'/bin/bash'},
+    {Name:'www-data',UID:33,GID:33,Groups:'www-data',Home:'/var/www',Shell:'/usr/sbin/nologin'},
+    {Name:'deploy',UID:1001,GID:1001,Groups:'deploy',Home:'/home/deploy',Shell:'/bin/bash'}]};
+   const t=1797589200000000;
    window.runtime={ClipboardGetText:async()=>window.clipText,ClipboardSetText:async value=>window.clipText=value};
    window.go={main:{Desktop:{
     Operations:async()=>[
@@ -50,7 +61,17 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Profiles:async legacy=>JSON.parse(sessionStorage.getItem('profiles'))||legacy,
     SaveProfiles:async list=>sessionStorage.setItem('profiles',JSON.stringify(list)),
     Pause:async()=>{},
-    Accounts:async()=>sampleDirectory,
+    Accounts:async()=>accounts,
+    ReadLog:async q=>{
+      window.logReads=[...(window.logReads||[]),q];
+      if(q.Source==='file')return q.Offset?{Entries:[{Level:-1,Text:'halfway done'}],Offset:40,Inode:'7'}:
+        {Entries:[{Level:3,Text:'disk error'},{Level:-1,Text:'normal <b>line</b>'}],Offset:30,Inode:'7',Pending:'half'};
+      if(q.Cursor)return {Entries:[{Time:t+3e6,Level:6,Source:'cron[2]',Text:'new entry'}],Cursor:'c4'};
+      return {Entries:[{Time:t,Level:3,Source:'nginx[12]',Text:'bind() failed'},{Time:t+1e6,Level:4,Source:'php-fpm',Text:'slow'},{Time:t+2e6,Level:6,Source:'cron[1]',Text:'ok'}],
+        Cursor:'c3',Warning:'Hint: limited'};
+    },
+    LogFiles:async()=>[{Path:'/var/log/auth.log',Size:10,Readable:false},{Path:'/var/log/syslog',Size:2048,Readable:true}],
+    SaveLog:async(name,text)=>{window.savedLog=[name,text];return true;},
     Tick:async process=>{
       window.ticks=(window.ticks||0)+1;
       if(process)window.proc=true;
@@ -64,7 +85,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
      if(direct&&password!=='sample-password')throw Error('bad password');
      if(direct)return {Hostname:'test-host',TerminalOnly:true,Services:null};
      if(remember)sessionStorage.setItem('key','id_test');
-     return {...sample,Hostname:'test-host'};
+     return {...snapshot,Hostname:'test-host'};
     },
     ForgetKey:async()=>sessionStorage.removeItem('key'),
     Disconnect:async()=>{}
@@ -77,13 +98,20 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     await page.keyboard.up('Alt');
   };
   assert.equal(await page.$eval('#navBack',b=>b.disabled),true);
-  await page.click('#users');
-  await page.click('[data-category=customer]');
-  await page.click('#userRows tr:nth-child(2) button');
-  await page.click('#navBack');
-  assert.equal(await page.$eval('#userDetail h2',el=>el.textContent),'example');
-  await page.click('#navForward');
-  assert.equal(await page.$eval('#userDetail h2',el=>el.textContent),'studio');
+  // Without a connection the app shows no server data, not even an example.
+  const shown=sel=>page.$eval(sel,n=>!n.hidden&&getComputedStyle(n).display!=='none');
+  assert.equal(await shown('#welcome'),true);
+  assert.equal(await shown('#meters'),false);
+  assert.equal(await shown('#noServers'),true);
+  for(const id of ['#users','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
+  assert.equal(await page.$eval('#mode',n=>n.textContent),'ยังไม่เชื่อมต่อ');
+  assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/web-01|ข้อมูลตัวอย่าง|192\.0\.2\.10/);
+  await page.click('#welcomeHosting');
+  await page.waitForSelector('[data-operation=new-proxy]');
+  assert.equal(await page.$eval('#inventoryNote',n=>n.textContent),'เชื่อมต่อเซิร์ฟเวอร์เพื่ออ่านรายการ');
+  assert.equal(await page.$eval('#inventoryTable',n=>n.childElementCount),0);
+  assert.equal(await shown('#inventoryReload'),false);
+  await page.click('#overview');
   await page.click('#add');
   await page.type('#address','node.test');
   await page.type('#user','user');
@@ -107,6 +135,48 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.match(await page.$eval('#writePlot',n=>n.getAttribute('d')),/^M/);
   assert.equal(await page.$eval('#dialog',n=>n.open),false);
   assert.equal(await page.evaluate(()=>window.proc),undefined);
+  assert.equal(await shown('#welcome'),false);
+  assert.equal(await shown('#noServers'),false);
+  // Log viewer: journal, client-side filter, follow by cursor, files and save.
+  await page.click('#logTab');
+  await page.waitForSelector('#logOutput .logLine.lv3');
+  assert.deepEqual(await page.evaluate(()=>{const q=window.logReads[0];return [q.Source,q.Since,q.Lines,q.Unit,q.Cursor];}),['journal','1h',500,'',''] );
+  assert.equal(await page.$$eval('#logOutput .logLine',l=>l.length),3);
+  assert.match(await page.$eval('#logStatus',n=>n.textContent),/Journal ทั้งระบบ.*Hint: limited/);
+  await page.type('#logQuery','FAIL');
+  assert.equal(await page.$eval('#logCount',n=>n.textContent),'แสดง 1 / 3 บรรทัด');
+  assert.equal(await page.$eval('#logOutput mark',n=>n.textContent),'fail');
+  await page.click('#logOnly');
+  assert.equal(await page.$$eval('#logOutput .logLine',l=>l.length),3);
+  await page.click('#logFollow');
+  await page.waitForFunction(()=>document.querySelectorAll('#logOutput .logLine').length===4);
+  assert.deepEqual(await page.evaluate(()=>{const q=window.logReads.at(-1);return [q.Cursor,q.Lines,q.Since];}),['c3',1000,'1h']);
+  assert.equal(await page.$eval('#logFollow',n=>n.getAttribute('aria-pressed')),'true');
+  await page.click('#logFollow');
+  assert.equal(await page.evaluate(()=>following),false);
+  await page.select('#logSource','file');
+  await page.waitForSelector('#logOutput .logLine.pending');
+  assert.equal(await page.$eval('#logFile',n=>n.value),'/var/log/syslog');
+  assert.match(await page.$eval('#logFile',n=>n.options[0].textContent),/auth.log.*ต้องใช้ sudo/);
+  assert.equal(await page.$('#logOutput b'),null);
+  await page.evaluate(()=>{document.getElementById('logQuery').value='';});
+  await page.select('#logLevel','err');
+  assert.equal(await page.$eval('#logCount',n=>n.textContent),'แสดง 1 / 2 บรรทัด');
+  await page.click('#logFollow');
+  await page.waitForFunction(()=>window.logReads.at(-1).Offset===30);
+  assert.equal(await page.evaluate(()=>window.logReads.at(-1).Inode),'7');
+  await page.click('#logSave');
+  await page.waitForFunction(()=>!!window.savedLog);
+  assert.deepEqual(await page.evaluate(()=>window.savedLog),['syslog-node.test.log','disk error\n']);
+  await page.click('#overview');
+  assert.equal(await page.evaluate(()=>following),false);
+  await page.select('#logLevel','');
+  await page.click('#dashboard tbody button');
+  await page.click('#options button:nth-child(10)');
+  await page.waitForFunction(()=>window.logReads.at(-1).Unit==='nginx.service');
+  assert.equal(await page.$eval('#logSource',n=>n.value),'journal');
+  assert.equal(await page.evaluate(()=>window.logReads.at(-1).Source),'journal');
+  await page.click('#overview');
   // Multiple independently timed watches must leave the current workspace intact.
   await page.evaluate(()=>{
     const profilesForTest=['db.example.org','cache.example.org','mail.example.org','edge.example.org'];
@@ -199,6 +269,11 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.$$eval('#userRows tr',rows=>rows.length),6);
   await page.click('[data-category=customer]');
   assert.equal(await page.$$eval('#userRows tr',rows=>rows.length),2);
+  await page.click('#userRows tr:nth-child(2) button');
+  await page.click('#navBack');
+  assert.equal(await page.$eval('#userDetail h2',el=>el.textContent),'example');
+  await page.click('#navForward');
+  assert.equal(await page.$eval('#userDetail h2',el=>el.textContent),'studio');
   await page.click('[data-category=important]');
   assert.equal(await page.$$eval('#userRows tr',rows=>rows.length),2);
   await page.click('[data-category=regular]');
@@ -435,6 +510,8 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#apply');
   await page.waitForSelector('.shellTab',{hidden:true});
   assert.equal(await page.evaluate(()=>previousViews.length+nextViews.length),0);
+  assert.equal(await shown('#welcome'),true);
+  assert.equal(await page.$eval('#logOutput',n=>n.childElementCount),0);
   await page.click('#servers .more');
   assert.match(await page.$eval('#file',n=>n.textContent),/id_test/);
 
@@ -470,6 +547,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('Multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, log viewer, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

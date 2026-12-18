@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="fleet.css">
+<link rel="stylesheet" href="logs.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -29,8 +30,9 @@
 <button id="openFleet" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>ภาพรวมหลายเครื่อง</button>
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
-<button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.9.0</small></div></div>
+<p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
+<template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.10.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -48,7 +50,7 @@
 </section>
 <div id="notice" role="status" hidden></div>
 <nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="users">บัญชีผู้ใช้</button>
-<button id="hostingTab">โฮสติ้ง</button><button id="fileTab">ไฟล์ SFTP</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<button id="hostingTab">โฮสติ้ง</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
 <section id="hostingPage" hidden>
 <div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
 <div class="hostingLayout">
@@ -110,6 +112,31 @@
 <div class="panel fileTable"><table><thead><tr><th>ชื่อไฟล์</th><th>ขนาด</th><th>สิทธิ์</th><th>แก้ไขล่าสุด</th><th>จัดการ</th></tr></thead><tbody id="fileRows"></tbody></table></div>
 <div class="foot"><span id="fileStatus"></span><span>อัปโหลดและดาวน์โหลดเป็นไฟล์ใหม่เท่านั้น</span></div>
 </section>
+<section id="logPage" hidden>
+<div class="logBar">
+<label>แหล่ง<select id="logSource"><option value="journal">Journal</option><option value="kernel">Kernel</option><option value="file">ไฟล์ /var/log</option></select></label>
+<label id="logUnitRow">บริการ<input id="logUnit" list="logUnits" placeholder="ทุกบริการ เช่น nginx" autocomplete="off" spellcheck="false"><datalist id="logUnits"></datalist></label>
+<label id="logFileRow" hidden>ไฟล์<select id="logFile"><option value="">กดรายการไฟล์</option></select></label>
+<button id="logFiles" hidden>รายการไฟล์</button>
+<label id="logSinceRow">ช่วงเวลา<select id="logSince"><option value="">ไม่จำกัด</option><option value="15m">15 นาที</option><option value="1h" selected>1 ชั่วโมง</option><option value="6h">6 ชั่วโมง</option><option value="24h">24 ชั่วโมง</option><option value="7d">7 วัน</option><option value="boot">ตั้งแต่บูต</option></select></label>
+<label>ระดับ<select id="logLevel"><option value="">ทั้งหมด</option><option value="err">Error ขึ้นไป</option><option value="warning">Warning ขึ้นไป</option><option value="notice">Notice ขึ้นไป</option><option value="info">Info ขึ้นไป</option></select></label>
+<label>บรรทัด<select id="logLines"><option>200</option><option selected>500</option><option>1000</option><option>2000</option><option>5000</option></select></label>
+<label class="logCheck" title="ใช้ sudo -n ต้องตั้ง NOPASSWD ไว้ แอปไม่ถามรหัสผ่าน"><input type="checkbox" id="logSudo"> sudo</label>
+<button class="primary" id="logLoad">อ่าน Log</button>
+<button id="logFollow" aria-pressed="false">ติดตาม</button>
+</div>
+<div class="logBar logFilter">
+<label class="search"><svg><use href="#search"/></svg><input id="logQuery" type="search" placeholder="กรองข้อความ" aria-label="กรองข้อความใน Log"></label>
+<label class="logCheck"><input type="checkbox" id="logOnly" checked> เฉพาะบรรทัดที่ตรง</label>
+<label class="logCheck"><input type="checkbox" id="logWrap"> ตัดบรรทัด</label>
+<span id="logCount" class="muted"></span>
+<button id="logBottom">ล่าสุด ↓</button>
+<button id="logSave">บันทึกเป็นไฟล์</button>
+<button id="logClear">ล้าง</button>
+</div>
+<div id="logOutput" tabindex="0" role="log" aria-label="บรรทัด Log"></div>
+<div class="foot"><span id="logStatus" role="status"></span><span>อ่านอย่างเดียว · เวลาแสดงตามเครื่องนี้</span></div>
+</section>
 <section id="toolPage" hidden><div class="bar"><h2>เครื่องมือ SSH</h2><span id="toolStatus" class="muted">เลือกงานเพื่อดูตัวอย่างคำสั่ง</span><button id="checkTools" hidden>ตรวจคำสั่งใน PATH</button></div><div id="toolGrid"></div></section>
 <section id="accounts" hidden>
 <div class="bar"><h2>ผู้ใช้บนเครื่อง <span id="userTotal"></span></h2><button id="newUser" hidden>+ บัญชี Linux</button>
@@ -122,6 +149,15 @@
 <section class="panel details" id="userDetail"></section>
 </div></section>
 <div id="dashboard">
+<section id="welcome" class="panel">
+<h2>เริ่มจากเลือกเซิร์ฟเวอร์</h2>
+<p>คลิกชื่อเครื่องทางซ้ายเพื่อเชื่อมต่อ หรือเพิ่มเซิร์ฟเวอร์ใหม่ด้วย Host พอร์ต และผู้ใช้ SSH แอปตรวจลายนิ้วมือ Host Key ก่อนเข้าสู่ระบบทุกครั้ง</p>
+<div class="welcomeActions"><button class="primary" id="welcomeAdd"><svg><use href="#plus"/></svg>เพิ่มเซิร์ฟเวอร์</button><button id="welcomeTools">ดูคำสั่งในเครื่องมือ</button><button id="welcomeHosting">ดูงานโฮสติ้ง</button></div>
+<ul>
+<li>Dashboard สด บัญชีผู้ใช้ ไฟล์ SFTP Log และ Terminal เปิดได้หลังเชื่อมต่อ</li>
+<li>หน้าเครื่องมือและโฮสติ้งแสดงคำสั่งให้ตรวจก่อนได้ แต่จะเรียกใช้งานเมื่อเชื่อมต่อแล้วเท่านั้น</li>
+</ul>
+</section>
 <section id="meters"></section>
 <section class="panel telemetry" id="telemetry" hidden>
 <div class="graph">
@@ -258,5 +294,6 @@
 <script src="vendor/diff.min.js"></script>
 <script src="editor.js"></script>
 <script src="fleet.js"></script>
+<script src="logs.js"></script>
 <script src="app.js"></script>
 </body></html>

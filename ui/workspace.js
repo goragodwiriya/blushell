@@ -1,5 +1,5 @@
 'use strict';
-const sections={overview:'dashboard',users:'accounts',hostingTab:'hostingPage',fileTab:'filePage',toolTab:'toolPage',termTab:'consolePage'};
+const sections={overview:'dashboard',users:'accounts',hostingTab:'hostingPage',fileTab:'filePage',logTab:'logPage',toolTab:'toolPage',termTab:'consolePage'};
 let folderPath='',modalDone=null;
 function syncTerminalLayout(){
   const wide=document.body.classList.contains('wideTerminal');
@@ -13,11 +13,14 @@ function page(section,record=true){
   activePage=section;
   if(changed)document.querySelector('main').scrollTop=0;
   if(section!=='consolePage')document.body.classList.remove('wideTerminal');
+  if(section!=='logPage')stopFollow();
   for(const [tab,body] of Object.entries(sections)){
     $(body).hidden=body!==section;
     $(tab).classList.toggle('active',body===section);
   }
-  $('overview').hidden=$('users').hidden=!!data.TerminalOnly;
+  $('overview').hidden=!!data.TerminalOnly;
+  $('users').hidden=!current||!!data.TerminalOnly;
+  $('fileTab').hidden=$('logTab').hidden=$('termTab').hidden=!current;
   $('newUser').hidden=!current;
   $('refresh').hidden=!current||!['accounts','dashboard','filePage'].includes(section);
   syncTerminalLayout();
@@ -34,6 +37,7 @@ function clearWorkspace(){
   for(const shell of [...shells])discard(shell);
   resetHosting();
   resetTools();
+  resetLogs();
   folderPath='';$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
   $('preview').textContent='';
   document.body.classList.remove('wideTerminal');
@@ -49,7 +53,7 @@ function modal(title,body,ok,input=null,back=null){
   $('actionBack').onclick=back?()=>{finishModal(false);back();}:null;
   $('options').replaceChildren();
   $('actionTitle').textContent=title;
-  $('actionHost').textContent=current?address(current.Target):'ข้อมูลตัวอย่าง';
+  $('actionHost').textContent=current?address(current.Target):'ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์';
   $('explain').textContent=body;
   $('adminRow').hidden=true;$('admin').checked=false;
   $('preview').textContent='';
@@ -86,7 +90,7 @@ async function action(label,code,target='',operation=null,back=null){
   let sudo=false,revision=0;
   const warning=code==='lock'?'ล็อกเฉพาะรหัสผ่าน Linux ผู้ที่มีกุญแจ SSH อาจยังเข้าใช้ได้':
     (operation?.Write||writes.includes(code))?'คำสั่งนี้อาจเปลี่ยนแปลงระบบจริง ตรวจสอบเครื่องและเป้าหมายก่อนยืนยัน':'เปิดแท็บใหม่เพื่อแสดงผลและรับคำสั่งต่อใน Terminal';
-  const prompt=modal(label,host?[warning,operation?.note].filter(Boolean).join(' · '):'ตัวอย่างคำสั่ง · เชื่อมต่อเครื่องก่อนเรียกใช้งาน',host?'เรียกคำสั่ง':null,null,back);
+  const prompt=modal(label,host?[warning,operation?.note].filter(Boolean).join(' · '):'ดูคำสั่งได้อย่างเดียว · เชื่อมต่อเซิร์ฟเวอร์ก่อนเรียกใช้งาน',host?'เรียกคำสั่ง':null,null,back);
   $('adminRow').hidden=operation?!operation.Sudo:!elevated.includes(code);
   async function preview(){
     const id=++revision;
@@ -107,7 +111,7 @@ async function action(label,code,target='',operation=null,back=null){
 }
 function serviceActions(name){
   const options=[['สถานะ','status'],['Log ล่าสุด','logs'],['ติดตาม Log','tail'],['เริ่ม','start'],['หยุด','stop'],['เริ่มใหม่','restart'],['โหลดค่าใหม่','reload'],['เปิดเมื่อบูต','enable'],['ยกเลิกเปิดเมื่อบูต','disable']];
-  choices(name,options.map(([label,code])=>[label,back=>action(label,code,name,null,back)]));
+  choices(name,[...options.map(([label,code])=>[label,back=>action(label,code,name,null,back)]),['เปิดในหน้า Log',()=>openLogs({unit:name})]]);
 }
 function processActions(p){
   const id=String(p.PID);
@@ -166,6 +170,7 @@ function wireWorkspace(){
   wireEditor();
   wireFleet();
   wireHosting();
+  wireLogs();
   async function createUser(value=''){
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});
     if(name)action('สร้างบัญชี '+name,'create-user',name,null,()=>createUser(name));

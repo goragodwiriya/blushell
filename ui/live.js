@@ -5,7 +5,7 @@ let historyPoints=[], processes=null;
 
 function setMode(){
   updateFleetMain();
-  $('mode').textContent=!current?'ข้อมูลตัวอย่าง':data.TerminalOnly?'SSH · Terminal':running?'สด · SSH':'พักการอัปเดต';
+  $('mode').textContent=!current?'ยังไม่เชื่อมต่อ':data.TerminalOnly?'SSH · Terminal':running?'สด · SSH':'พักการอัปเดต';
   $('mode').classList.toggle('online',running);
   $('pause').textContent=running?'พัก':'เริ่ม';
   $('telemetry').hidden=!!data.TerminalOnly;
@@ -67,19 +67,6 @@ async function poll(id,force=false){
       timer=setTimeout(()=>poll(id),Math.max(50,1000-(performance.now()-start)));
     }
   }
-}
-// The demo has its own fixed 60-second window, never mixed with SSH data.
-function demoTelemetry(){
-  const now=performance.now();
-  historyPoints=Array.from({length:61},(_,i)=>({
-    time:now-(60-i)*1000,cpu:24+8*Math.sin(i/3)+4*Math.cos(i*2),ram:54+i/20+Math.sin(i/5),
-    read:1048576*(.6+.5*Math.cos(i/2)+(i%15<4?3+Math.sin(i):0)),
-    write:1048576*(.18+.15*Math.sin(i)+(i%11<3?1.2+.4*Math.cos(i):0))
-  }));
-  const last=historyPoints.at(-1);
-  data.DiskIO={Read:last.read,Write:last.write,Busy:17.2,Device:'nvme0n1'};
-  data.Receive=351232;data.Transmit=128000;data.Load=['0.52','0.38','0.41'];data.Swap=2097152;data.SwapUsed=65536;
-  drawTelemetry();
 }
 function rate(n){
   if(n==null)return '—';

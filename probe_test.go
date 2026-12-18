@@ -147,6 +147,7 @@ func TestLocalSSH(t *testing.T) {
 	testReports(t, restarted)
 	testRemoteFiles(t, restarted)
 	testRemoteEditor(t, restarted)
+	testRemoteLogs(t, restarted)
 	if snap, err := restarted.Login(p, true, "", true); err != nil || !snap.TerminalOnly || restarted.live != nil {
 		t.Fatal("text login", err)
 	}

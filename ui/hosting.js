@@ -40,14 +40,6 @@ const taskNotes={
  'php-config':'เขียน 99-bludesktop.ini และโหลด FPM ใหม่ มีผลต่อทุก Pool ของรุ่นนี้'
 };
 let category='web',operations=[],inventory=null;
-const exampleRows={
- web:[['shop.example.com','shop','8.4','active','forced','BluHost'],['api.example.com','nginx',null,'enabled',null,'Desktop']],
- customers:[['shop','shop','active',5,2,10,5120,null,1]],runtime:[['8.4','yes','yes']],
- dns:[['shop.example.com','primary',1,'@','A','192.0.2.10',3600,null]],ssl:[['shop.example.com','ACME','valid','2027-01-31',1]],
- db:[['shop','shop','utf8mb4',10240]],mail:[['info@shop.example.com',1,1024,1]],backup:[['shop.2Qw9dc4J','files']],
- security:[['2026-12-01 10:00','shop','site.list','ok']],logs:[['shop.example.com','2026-12-01',150,61,3,0,240000]],
- jobs:[['expiry','0 3 * * *',1,null,'ok']]
-};
 const inventoryByCategory=new Map();
 function resetHosting(){
   inventoryByCategory.clear();
@@ -73,7 +65,7 @@ function wireHosting(){
 }
 function chooseCategory(id,query=''){
   category=id;
-  inventory=inventoryByCategory.get(id)||(current?{Rows:[],Source:'pending'}:{Rows:exampleRows[id],Source:'sample'});
+  inventory=inventoryByCategory.get(id)||{Rows:[],Source:current?'pending':'offline'};
   $('findOperation').value=query;
   $('categories').replaceChildren();
   for(const [key,[title]] of Object.entries(hostingGroups)){
@@ -91,8 +83,8 @@ function chooseCategory(id,query=''){
 function renderInventory(){
   const table=$('inventoryTable'),source=inventory.Source;
   table.replaceChildren();
-  const messages={sample:'ข้อมูลตัวอย่าง',pending:'กดอ่านข้อมูลเพื่อดึงรายการผ่าน SSH',PANEL:'อ่าน BluHost แบบอ่านอย่างเดียว',NO_PANEL:'ไม่มีสิทธิ์อ่านหรือไม่พบ panel.db',UNAVAILABLE:'ตรวจสอบ SQLite และรุ่นฐานข้อมูล BluHost',system:'ข้อมูลจากระบบ'};
-  $('inventoryNote').textContent=messages[source]+(source==='pending'?'':' · '+inventory.Rows.length+(inventory.More?'+':'')+' รายการ');
+  const messages={offline:'เชื่อมต่อเซิร์ฟเวอร์เพื่ออ่านรายการ',pending:'กดอ่านข้อมูลเพื่อดึงรายการผ่าน SSH',PANEL:'อ่าน BluHost แบบอ่านอย่างเดียว',NO_PANEL:'ไม่มีสิทธิ์อ่านหรือไม่พบ panel.db',UNAVAILABLE:'ตรวจสอบ SQLite และรุ่นฐานข้อมูล BluHost',system:'ข้อมูลจากระบบ'};
+  $('inventoryNote').textContent=messages[source]+(['pending','offline'].includes(source)?'':' · '+inventory.Rows.length+(inventory.More?'+':'')+' รายการ');
   if(!inventory.Rows.length)return;
   const header=table.createTHead().insertRow();
   for(const title of hostingGroups[category][2].split('|'))header.append(element('th',title));

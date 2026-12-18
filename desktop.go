@@ -24,6 +24,8 @@ type Desktop struct {
 	backups  []editBackup
 	live     *monitor
 	fleet    watchGroup
+	logs     logSession
+	epoch    uint64 // Changes on every login reset; stale log transports are refused.
 }
 
 func (d *Desktop) Inspect(t Target) (string, error) {
@@ -160,6 +162,8 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 }
 
 func (d *Desktop) reset() {
+	d.epoch++
+	d.logs.drop()
 	d.StopWatches()
 	d.stop()
 	d.shells.closeAll()

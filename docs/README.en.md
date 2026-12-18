@@ -1,8 +1,8 @@
-# BluPanel Desktop 0.9.0
+# BluPanel Desktop 0.10.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
-[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [Sample user directory](users.png) · [Sample overview](overview.png)
+[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [User directory](users.png) · [Overview](overview.png) · [Logs](logs.png)
 
 ## Back and forward
 
@@ -14,6 +14,8 @@ Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+L
 
 ## Connecting
 
+Without a connection the app shows a start page and the saved servers. There is no sample profile or sample data. The accounts, SFTP, log and terminal tabs appear after connecting. The tools and hosting views still preview commands beforehand.
+
 1. Open `dist/BluPanelDesktop` on x86-64 Linux with GTK 3 and WebKitGTK 4.1, or `dist/BluPanelDesktop.exe` on Windows x64 with WebView2. The Windows binary is unsigned and has not been run on Windows.
 2. Select **เพิ่มเซิร์ฟเวอร์**, enter host, SSH port and username and select **ตรวจสอบ SSH**. Compare the SHA256 fingerprint with a trusted provider or console value. Host key verification is independent of OpenSSH config and known_hosts. Investigate any mismatch before removing and recreating the profile.
 3. Select an OpenSSH or PEM private key. The file chooser opens in the folder of the last selected key, or `~/.ssh`, and shows hidden files. Click **เชื่อมต่อ**. For encrypted keys first unlock the matching identity locally with ssh-add. The desktop uses SSH_AUTH_SOCK on Linux or OpenSSH Authentication Agent on Windows. Encrypted PEM files without an embedded public key need a matching .pub file. There is no key passphrase field. If the host accepts SSH password authentication, choose **รหัสผ่านบัญชี SSH** to use it instead. Authentication material stays in memory for new connections to this server until switching hosts, disconnecting or closing the app.
@@ -24,7 +26,7 @@ Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+L
 
 [Four-server example](fleet.png)
 
-1. Open **ภาพรวมหลายเครื่อง** in the sidebar. The overview reuses the main dashboard’s current or paused readings. Demo and direct Terminal sessions start with just the saved profiles. A paused dashboard stays paused.
+1. Open **ภาพรวมหลายเครื่อง** in the sidebar. The overview reuses the main dashboard’s current or paused readings. When disconnected or in a direct Terminal session it starts with just the saved profiles. A paused dashboard stays paused.
 2. Search for a previously verified profile and click **ติดตาม**. Choose a private key each time or enter the SSH account password. This view neither reads nor changes saved key paths and never saves passwords to disk.
 3. Monitor up to three additional servers, for a total of four with a main dashboard. Each additional server uses one read-only SSH monitoring connection. Opening the overview alone starts no additional connections. Watches do not open Terminal or SFTP sessions or request process lists.
 4. Each watch waits five seconds after its previous result to sample CPU, RAM, disk I/O and network rates. Root filesystem usage and systemd services refresh about every 30 seconds. CPU and rates require two samples. A dash indicates missing data. Hover over the failed service count for names.
@@ -45,7 +47,7 @@ Hosting uses Bash and installed server tools. Optional sudo runs the entire prev
 
 ## Available SSH tasks
 
-Open **เครื่องมือ** even in the demo to preview commands. When connected in dashboard mode the first visit checks dependencies with `command -v`. Direct terminal mode checks only on **ตรวจคำสั่งใน PATH**. The 29 tasks show command availability in the SSH account’s environment. Actual use depends on program versions, running services and permissions.
+Open **เครื่องมือ** before connecting to preview commands. When connected in dashboard mode the first visit checks dependencies with `command -v`. Direct terminal mode checks only on **ตรวจคำสั่งใน PATH**. The 29 tasks show command availability in the SSH account’s environment. Actual use depends on program versions, running services and permissions.
 
 | View | Supported tasks |
 |---|---|
@@ -56,6 +58,7 @@ Open **เครื่องมือ** even in the demo to preview commands. Wh
 | Tools → services and schedules | Check failed services, follow the journal, list sessions, login history and timers, view or edit Cron, list available apt/dnf updates |
 | Tools → web, databases and containers | Find runtimes including PHP, Node.js, Python, Go, Java, .NET, Ruby and Rust, check Nginx/Apache and certificates, open MariaDB/psql, list Docker/Podman containers |
 | SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
+| Logs | Read the whole systemd journal or one unit, kernel messages and files in /var/log, filter by level and text, follow new lines and save to a file |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
 Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Each SFTP operation has a two-minute deadline and can delay dashboard sampling.
@@ -73,6 +76,19 @@ Review the host and command before clicking **เรียกคำสั่ง*
 The editor accepts regular UTF-8 files up to 512 KiB without NULs, symlinks or special mode bits. It preserves the UTF-8 BOM and consistent LF or CRLF endings. The 256 KiB preview and vi remain separate options.
 
 Saving requires SFTP write access to the file and its parent directory, plus `posix-rename@openssh.com`. The app checks the staged content, owner, group and mode and rechecks the original before replacement. Other writers are not locked out. Avoid simultaneous edits and directories writable by untrusted users. Replacement changes the inode and does not preserve hard links, ACLs or extended attributes. An interrupted connection may leave a temporary `.blu-edit-*` folder on the server.
+
+## Log viewer
+
+[Log viewer](logs.png)
+
+1. Open the **Log** tab. The app immediately reads the latest 500 systemd journal entries from the past hour. Choose the **แหล่ง** (source): Journal, Kernel or **ไฟล์ /var/log**. Narrow by unit such as `nginx` or `php8.3-fpm.service`, time range, level and up to 5,000 lines. Changing an option rereads at once. On the overview, select a service name and choose **เปิดในหน้า Log**.
+2. Type in **กรองข้อความ** to highlight text in the loaded lines. Clear **เฉพาะบรรทัดที่ตรง** to keep surrounding lines visible. Journal levels come from the PRIORITY field. For text files the app guesses a level from words such as error, warning and notice, only for coloring and filtering.
+3. Select **ติดตาม** to read new lines every 2 seconds. The journal resumes after the last cursor and files after the last byte offset. When a file is rotated or truncated, the app inserts a separator and reads the new file from its start. An unfinished last line appears dimmed until complete. Following stops on leaving the Log view or losing the connection. `.gz` archives can be read but not followed.
+4. **บันทึกเป็นไฟล์** writes the lines that match the current filters to a new local file. **ล้าง** clears the screen and keeps following from the same position. Up to 5,000 lines stay in memory and are discarded on host switch or disconnect.
+
+The log viewer only reads, over one additional SSH connection, so it never delays the dashboard and also works in direct Terminal mode. Commands are built from validated options only. Only regular files below /var/log, at most four levels deep, are offered; symbolic links are not followed and binary files such as wtmp, btmp and journal files are skipped. Each read covers at most the last 2 MiB of a file, lines over 4 KiB are cut and terminal control sequences are removed before display. Journal times use the administrator’s local time zone.
+
+Accounts outside the adm or systemd-journal groups may see only their own messages; any journalctl hint appears in the status line. The **sudo** option runs `sudo -n`, so the account needs passwordless sudo. Otherwise use **ติดตาม Log** in the tools view or the terminal instead.
 
 ## Using the SSH terminal
 
@@ -109,7 +125,7 @@ One SSH transport carries sequential samples. Delays depend on the host and netw
 
 **Disk I/O** plots reads in purple and writes in orange for 60 seconds on a shared automatic scale. The busiest device and percentage below indicate time spent handling I/O. The root disk card displays space consumption. The live script samples `/proc/diskstats` within the existing SSH loop and derives rates from consecutive whole-device counters for sd, hd, vd, xvd, NVMe, MMC, DASD and pmem. Missing readings show dashes. A measured idle interval shows zero.
 
-The in-memory CPU and RAM chart covers 60 seconds. Network rates require two samples and include virtual interfaces. **พัก** closes the live connection but retains authentication material in memory. **เริ่ม** reconnects. **รีเฟรช** refreshes the active view. A broken stream stops sampling and retains the last readings. **ตัดการเชื่อมต่อ** closes all sessions and returns to the demo.
+The in-memory CPU and RAM chart covers 60 seconds. Network rates require two samples and include virtual interfaces. **พัก** closes the live connection but retains authentication material in memory. **เริ่ม** reconnects. **รีเฟรช** refreshes the active view. A broken stream stops sampling and retains the last readings. **ตัดการเชื่อมต่อ** closes all sessions and returns to the start page.
 
 ## Accounts
 
