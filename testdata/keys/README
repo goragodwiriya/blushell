@@ -1,0 +1,3 @@
+Test-only keys for ppk_test.go. None of them is used anywhere else.
+Encrypted files use the passphrase "correct horse".
+*.ppk were written by PuTTYgen 0.81; openssh-enc and pem-enc by ssh-keygen.

@@ -134,7 +134,7 @@ async function restoreKey(p){
 function openForm(p,quick=false){
   if(busy)return;
   $('connect').reset();$('error').textContent='';$('file').textContent='เลือกไฟล์ Private Key';
-  picked=false;draft=p||null;$('rememberKeyRow').hidden=false;
+  picked=false;draft=p||null;$('rememberKeyRow').hidden=false;hidePassphrase();
   $('dialogTitle').textContent=p?'เชื่อมต่อเซิร์ฟเวอร์':'เพิ่มเซิร์ฟเวอร์';
   $('target').disabled=false;$('confirmed').required=false;
   $('trust').hidden=true;$('remove').hidden=!p;$('rememberRow').hidden=!!p;
@@ -195,14 +195,31 @@ $('connect').onsubmit=e=>{
     await connect();
   },true);
 };
+// Login reports an encrypted key with these exact messages (signer.go).
+const keyErrors=['กุญแจนี้เข้ารหัสอยู่ กรุณาใส่รหัสผ่านของกุญแจ','รหัสผ่านของกุญแจไม่ถูกต้อง'];
+function askPassphrase(){
+  $('passphraseRow').hidden=false;
+  // The quick-connect path opens the dialog after this returns.
+  setTimeout(()=>$('passphrase').focus());
+}
+function hidePassphrase(){
+  $('passphraseRow').hidden=true;
+  $('passphrase').value='';
+}
 async function connect(){
   const passwordLogin=$('method').value==='password',direct=$('direct').checked;
   const remember=$('remember').checked,rememberKey=!passwordLogin&&remember&&$('rememberKey').checked;
   if(passwordLogin&&!$('password').value)throw Error('กรุณากรอกรหัสผ่าน SSH');
   if(!await confirmLeave())return;
-  const password=passwordLogin?$('password').value:'';
-  $('password').value='';
-  const snapshot=await api.Login(draft,rememberKey,password,direct);
+  const password=passwordLogin?$('password').value:'',passphrase=passwordLogin?'':$('passphrase').value;
+  $('password').value=$('passphrase').value='';
+  let snapshot;
+  try{snapshot=await api.Login(draft,rememberKey,password,direct,passphrase);}
+  catch(err){
+    if(!passwordLogin&&keyErrors.includes(String(err?.message||err)))askPassphrase();
+    throw err;
+  }
+  hidePassphrase();
   clearWorkspace();
   stopLoop();
   data=snapshot;
@@ -231,14 +248,15 @@ function updateAuth(){
   $('choose').hidden=password;
   $('rememberKeyRow').hidden=password||!$('remember').checked;
   if(!password)$('password').value='';
+  else hidePassphrase();
 }
 $('method').onchange=$('remember').onchange=updateAuth;
 $('choose').onclick=()=>run(async()=>{
   const file=await api.ChooseKey(draft);
-  if(file){picked=true;$('file').textContent=file;}
+  if(file){picked=true;$('file').textContent=file;hidePassphrase();}
 },true);
 $('dialog').oncancel=e=>{if(busy)e.preventDefault();};
-$('dialog').onclose=()=>{draft=null;$('password').value='';};
+$('dialog').onclose=()=>{draft=null;$('password').value=$('passphrase').value='';};
 $('cancel').onclick=()=>$('dialog').close();
 $('add').onclick=()=>openForm();
 $('pause').onclick=()=>run(async()=>{

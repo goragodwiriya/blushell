@@ -52,9 +52,10 @@ func (g *watchGroup) reserve(id int, target Target) (*serverWatch, context.Conte
 	return w, ctx, nil
 }
 
-// An empty password requests a fresh native file choice, never a saved path.
+// An empty password requests a fresh native file choice, never a saved path;
+// passphrase unlocks that key file when it is encrypted.
 // Cancellation in the chooser returns false without disturbing the main login.
-func (d *Desktop) StartWatch(id int, p Profile, password string) (bool, error) {
+func (d *Desktop) StartWatch(id int, p Profile, password, passphrase string) (bool, error) {
 	return d.startWatch(id, p, func() (credential, error) {
 		if password != "" {
 			return passwordLogin(password), nil
@@ -66,7 +67,7 @@ func (d *Desktop) StartWatch(id int, p Profile, password string) (bool, error) {
 		if err != nil || path == "" {
 			return nil, err
 		}
-		key, err := loadKey(path)
+		key, err := loadKey(path, passphrase)
 		if err != nil {
 			return nil, err
 		}

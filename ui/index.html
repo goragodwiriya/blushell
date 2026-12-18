@@ -34,7 +34,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.14.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.15.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -247,6 +247,7 @@
 <div class="fingerprint"><strong>SSH Host Key</strong><code id="watchPin"></code></div>
 <label>การยืนยันตัวตน<select id="watchMethod"><option value="key">SSH Private Key</option><option value="password">รหัสผ่านบัญชี SSH</option></select></label>
 <label id="watchPasswordRow" hidden>รหัสผ่าน SSH<input id="watchPassword" type="password" autocomplete="off"></label>
+<label id="watchPassphraseRow">รหัสผ่านของกุญแจ · เว้นว่างถ้ากุญแจไม่ได้เข้ารหัส<input id="watchPassphrase" type="password" autocomplete="off"></label>
 <p>ใช้ SSH หนึ่งการเชื่อมต่อเพื่ออ่านข้อมูล Linux เท่านั้น ไม่จำรหัสผ่านหรือตำแหน่งกุญแจในหน้านี้</p>
 <footer><button type="button" id="watchBack">← กลับ</button><button class="primary" id="watchConnect">เลือกกุญแจและเชื่อมต่อ</button></footer>
 </form></dialog>
@@ -264,6 +265,7 @@
 <label>การยืนยันตัวตน<select id="method"><option value="key">SSH Private Key</option><option value="password">รหัสผ่านบัญชี SSH</option></select></label>
 <label id="passwordRow" hidden>รหัสผ่าน SSH · ใช้เฉพาะการเชื่อมต่อครั้งนี้<input type="password" id="password" autocomplete="off"></label>
 <button type="button" id="choose"><svg><use href="#lock"/></svg><span id="file">เลือกไฟล์ Private Key</span></button>
+<label id="passphraseRow" hidden>รหัสผ่านของกุญแจ · ใช้ปลดล็อกครั้งนี้เท่านั้น ไม่บันทึก<input type="password" id="passphrase" autocomplete="off"></label>
 <label id="rememberKeyRow"><input type="checkbox" id="rememberKey" checked> จำตำแหน่งไฟล์กุญแจสำหรับเครื่องนี้</label>
 
 </div>

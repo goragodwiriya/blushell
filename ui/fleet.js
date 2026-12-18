@@ -99,14 +99,14 @@ function chooseWatch(p){
   if(p.passwordLogin)$('watchPassword').focus();
 }
 function dismissWatch(){
-  $('watchPassword').value='';
+  $('watchPassword').value=$('watchPassphrase').value='';
   watchChoice=null;
   $('watchDialog').close();
 }
 function watching(w){
   return watches.get(endpoint(w.profile))===w;
 }
-async function beginWatch(p,password){
+async function beginWatch(p,password,passphrase){
   const key=endpoint(p);
   if(closingFleet||watchCount()>=3||watches.get(key)?.id||!$('fleetDialog').open)return;
   watches.get(key)?.root.remove();
@@ -117,7 +117,7 @@ async function beginWatch(p,password){
   renderWatchList();
   w.root.scrollIntoView({block:'nearest'});
   try{
-    const started=await api.StartWatch(id,p,password);
+    const started=await api.StartWatch(id,p,password,passphrase);
     if(!watching(w)){
       if(started)await api.StopWatch(id);
       return;
@@ -206,14 +206,16 @@ function wireFleet(){
   $('watchMethod').onchange=()=>{
     const key=$('watchMethod').value==='key';
     $('watchPasswordRow').hidden=key;
+    $('watchPassphraseRow').hidden=!key;
     $('watchPassword').required=!key;
-    $('watchPassword').value='';
+    $('watchPassword').value=$('watchPassphrase').value='';
     $('watchConnect').textContent=key?'เลือกกุญแจและเชื่อมต่อ':'เริ่มติดตาม';
   };
   $('watchForm').onsubmit=e=>{
     e.preventDefault();
-    const p=watchChoice,password=$('watchPassword').value;
+    const key=$('watchMethod').value==='key';
+    const p=watchChoice,password=key?'':$('watchPassword').value,passphrase=key?$('watchPassphrase').value:'';
     dismissWatch();
-    beginWatch(p,password);
+    beginWatch(p,password,passphrase);
   };
 }

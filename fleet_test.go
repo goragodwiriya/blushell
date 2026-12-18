@@ -12,7 +12,7 @@ func TestWatchLifecycle(t *testing.T) {
 	d := &Desktop{}
 	defer d.Disconnect()
 	p := Profile{Target{"example.org", 22, "user"}, "pin"}
-	if _, err := d.StartWatch(1, Profile{Target: p.Target}, "test"); err == nil {
+	if _, err := d.StartWatch(1, Profile{Target: p.Target}, "test", ""); err == nil {
 		t.Fatal("empty pin")
 	}
 	if ok, err := d.startWatch(1, p, func() (credential, error) { return nil, nil }); ok || err != nil || len(d.fleet.active) != 0 {
@@ -60,7 +60,7 @@ func TestCancelWatchHandshake(t *testing.T) {
 	defer d.Disconnect()
 	p := Profile{Target{"127.0.0.1", l.Addr().(*net.TCPAddr).Port, "test"}, "pin"}
 	done := make(chan error, 1)
-	go func() { _, err := d.StartWatch(1, p, "fixture"); done <- err }()
+	go func() { _, err := d.StartWatch(1, p, "fixture", ""); done <- err }()
 	l.(*net.TCPListener).SetDeadline(time.Now().Add(3 * time.Second))
 	c, err := l.Accept()
 	if err != nil {
@@ -82,7 +82,7 @@ func testRemoteWatches(t *testing.T, d *Desktop, p Profile) {
 	t.Helper()
 	main := d.live
 	choose := func() (credential, error) {
-		key, err := loadKey(os.Getenv("BLU_TEST_KEY"))
+		key, err := loadKey(os.Getenv("BLU_TEST_KEY"), "")
 		if err != nil {
 			return nil, err
 		}

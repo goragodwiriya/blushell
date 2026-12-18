@@ -10,6 +10,13 @@ export BLU_TEST_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("1
 ssh-keygen -q -t ed25519 -N '' -f "$dir/host"
 ssh-keygen -q -t ed25519 -N test-only -f "$BLU_TEST_KEY"
 export BLU_TEST_FP="$(ssh-keygen -lf "$dir/host.pub" | cut -d ' ' -f2)"
+# The same client key as a PuTTY v3 file, when PuTTYgen is installed.
+if command -v puttygen >/dev/null; then
+  printf test-only > "$dir/pass"
+  puttygen -q "$BLU_TEST_KEY" --old-passphrase "$dir/pass" -P --new-passphrase "$dir/pass" \
+    --ppk-param memory=1024,passes=2 -O private -o "$dir/client.ppk"
+  export BLU_TEST_PPK="$dir/client.ppk"
+fi
 cat > "$dir/config" <<END
 ListenAddress 127.0.0.1
 Port $BLU_TEST_PORT

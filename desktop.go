@@ -68,7 +68,10 @@ func keyDirectory(last string) string {
 	return ""
 }
 
-func loadKey(path string) (ssh.Signer, error) {
+// loadKey reads an OpenSSH, PEM or PuTTY (.ppk) private key. An encrypted
+// key is used through a local agent that already holds it; otherwise it
+// needs the passphrase, which is used once here and never stored.
+func loadKey(path, passphrase string) (ssh.Signer, error) {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 65536 {
 		return nil, errors.New("อ่านไฟล์กุญแจไม่ได้")
@@ -83,30 +86,61 @@ func loadKey(path string) (ssh.Signer, error) {
 	if err != nil || len(data) > 65536 {
 		return nil, errors.New("อ่านกุญแจไม่สำเร็จ")
 	}
+	if isPPK(data) {
+		return loadPPK(data, passphrase)
+	}
 	key, err := ssh.ParsePrivateKey(data)
 	var encrypted *ssh.PassphraseMissingError
 	if errors.As(err, &encrypted) {
+		if passphrase != "" {
+			// The format parsed far enough to ask for a passphrase, so a
+			// failure now means the passphrase did not decrypt it.
+			if key, err = ssh.ParsePrivateKeyWithPassphrase(data, []byte(passphrase)); err != nil {
+				return nil, wrongPassphrase
+			}
+			return key, nil
+		}
 		pub := encrypted.PublicKey
 		if pub == nil {
-			sidecar, e := os.ReadFile(path + ".pub")
-			if e != nil {
-				return nil, locked
-			}
-			pub, _, _, _, e = ssh.ParseAuthorizedKey(sidecar)
-			if e != nil {
-				return nil, locked
+			// Legacy encrypted PEM has no public half; OpenSSH keeps one beside it.
+			if sidecar, e := os.ReadFile(path + ".pub"); e == nil {
+				pub, _, _, _, _ = ssh.ParseAuthorizedKey(sidecar)
 			}
 		}
-		return localSigner{public: pub}, nil
+		if pub != nil && agentHas(pub) {
+			return localSigner{public: pub}, nil
+		}
+		return nil, locked
 	}
 	if err != nil {
-		return nil, errors.New("อ่าน Private Key ไม่ได้ โปรดเลือกไฟล์กุญแจ SSH ในรูปแบบ OpenSSH หรือ PEM")
+		return nil, errors.New("อ่าน Private Key ไม่ได้ โปรดเลือกไฟล์กุญแจ SSH ในรูปแบบ OpenSSH, PEM หรือ PuTTY (.ppk)")
 	}
 	return key, nil
 }
 
+func loadPPK(data []byte, passphrase string) (ssh.Signer, error) {
+	k, err := readPPK(data)
+	if err != nil {
+		return nil, err
+	}
+	if k.encrypted() && passphrase == "" {
+		if pub, err := ssh.ParsePublicKey(k.public); err == nil && agentHas(pub) {
+			return localSigner{public: pub}, nil
+		}
+		return nil, locked
+	}
+	private, err := k.unlock([]byte(passphrase))
+	if err != nil {
+		return nil, err
+	}
+	defer clear(private)
+	return k.signer(private)
+}
+
 // Login opens either the Linux dashboard or an interactive SSH-only workspace.
-func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bool) (Snapshot, error) {
+// passphrase unlocks an encrypted key file for this login only; the decrypted
+// key lives in memory until disconnect, like a password.
+func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bool, passphrase string) (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var auth credential
@@ -123,7 +157,7 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 				return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
 			}
 		}
-		key, err := loadKey(d.path)
+		key, err := loadKey(d.path, passphrase)
 		if err != nil {
 			return Snapshot{}, err
 		}

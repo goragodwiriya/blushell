@@ -85,22 +85,41 @@ func TestLocalSSH(t *testing.T) {
 		t.Fatal(fp, err)
 	}
 	d.selected = Profile{target, "wrong"}
-	if _, err = d.Login(d.selected, true, "", false); !errors.Is(err, changed) {
+	if _, err = d.Login(d.selected, true, "", false, "test-only"); !errors.Is(err, changed) {
 		t.Fatal(err)
 	}
 	p := Profile{target, fp}
 	d.selected = p
-	if _, err = d.Login(p, true, "", false); err == nil {
-		t.Fatal("accepted locked key")
+	if _, err = d.Login(p, true, "", false, ""); !errors.Is(err, locked) {
+		t.Fatal("accepted locked key", err)
+	}
+	if _, err = d.Login(p, true, "", false, "wrong"); !errors.Is(err, wrongPassphrase) {
+		t.Fatal("wrong passphrase", err)
 	}
 	name, _ := keyRecord(p)
 	if _, err := os.Stat(name); !os.IsNotExist(err) {
 		t.Fatal("saved on failed login")
 	}
+	if snap, err := d.Login(p, false, "", true, "test-only"); err != nil || !snap.TerminalOnly {
+		t.Fatal("passphrase login", err)
+	}
+	if ppk := os.Getenv("BLU_TEST_PPK"); ppk != "" {
+		d.path, d.selected = ppk, p
+		if _, err = d.Login(p, false, "", true, ""); !errors.Is(err, locked) {
+			t.Fatal("locked ppk", err)
+		}
+		if _, err = d.Login(p, false, "", true, "wrong"); !errors.Is(err, wrongPassphrase) {
+			t.Fatal("wrong ppk passphrase", err)
+		}
+		if snap, err := d.Login(p, false, "", true, "test-only"); err != nil || !snap.TerminalOnly {
+			t.Fatal("ppk login", err)
+		}
+		d.path, d.selected = os.Getenv("BLU_TEST_KEY"), p
+	}
 	if err = ring.Add(agent.AddedKey{PrivateKey: private}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := d.Login(p, true, "", false)
+	v, err := d.Login(p, true, "", false, "")
 	if err != nil || v.Hostname == "" || v.Memory == 0 || v.Disk == 0 {
 		t.Fatal("connect", err)
 	}
@@ -135,20 +154,20 @@ func TestLocalSSH(t *testing.T) {
 	}
 	restarted := &Desktop{}
 	defer restarted.Disconnect()
-	if _, err := restarted.Login(p, true, "", false); err != nil {
+	if _, err := restarted.Login(p, true, "", false, ""); err != nil {
 		t.Fatal("direct reconnect", err)
 	}
 	if file, err := restarted.SavedKey(p); err != nil || file != "client" {
 		t.Fatal(file, err)
 	}
-	if _, err := restarted.Login(p, true, "", false); err != nil {
+	if _, err := restarted.Login(p, true, "", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	testReports(t, restarted)
 	testRemoteFiles(t, restarted)
 	testRemoteEditor(t, restarted)
 	testRemoteLogs(t, restarted)
-	if snap, err := restarted.Login(p, true, "", true); err != nil || !snap.TerminalOnly || restarted.live != nil {
+	if snap, err := restarted.Login(p, true, "", true, ""); err != nil || !snap.TerminalOnly || restarted.live != nil {
 		t.Fatal("text login", err)
 	}
 	if len(restarted.files.backups) != 0 {
@@ -292,7 +311,7 @@ func TestPasswordDirect(t *testing.T) {
 	p := Profile{Target{"127.0.0.1", listener.Addr().(*net.TCPAddr).Port, "test"}, ssh.FingerprintSHA256(signer.PublicKey())}
 	d := &Desktop{}
 	defer d.Disconnect()
-	v, err := d.Login(p, true, "ephemeral", true)
+	v, err := d.Login(p, true, "ephemeral", true, "")
 	if err != nil || !v.TerminalOnly || d.auth == nil {
 		t.Fatal(err)
 	}

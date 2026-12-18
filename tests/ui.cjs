@@ -106,7 +106,13 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     },
     SavedKey:async()=>sessionStorage.getItem('key')||'',
     ChooseKey:async()=>'id_test',
-    Login:async(p,remember,password,direct)=>{
+    Login:async(p,remember,password,direct,passphrase)=>{
+     // Wails rejects with the Go error text, as a plain string.
+     if(window.lockedKey&&!password){
+      if(!passphrase)throw 'กุญแจนี้เข้ารหัสอยู่ กรุณาใส่รหัสผ่านของกุญแจ';
+      if(passphrase!=='key-pass')throw 'รหัสผ่านของกุญแจไม่ถูกต้อง';
+      window.lockedKey=false;
+     }
      if(direct&&password!=='sample-password')throw Error('bad password');
      if(direct)return {Hostname:'test-host',TerminalOnly:true,Services:null};
      if(remember)sessionStorage.setItem('key','id_test');
@@ -150,8 +156,24 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('sample-password')),false);
   await page.reload();
   await page.waitForSelector('#servers button');
+  assert.equal(await shown('#passphraseRow'),false);
+  // An encrypted key: quick connect stops at the passphrase, which is never kept.
+  await page.evaluate(()=>window.lockedKey=true);
   await page.click('#servers button');
+  await page.waitForSelector('#passphraseRow',{visible:true});
+  assert.equal(await page.$eval('#error',n=>n.textContent),'กุญแจนี้เข้ารหัสอยู่ กรุณาใส่รหัสผ่านของกุญแจ');
+  await page.waitForFunction(()=>document.activeElement?.id==='passphrase');
+  await page.type('#passphrase','nope');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.querySelector('#error').textContent==='รหัสผ่านของกุญแจไม่ถูกต้อง');
+  assert.equal(await page.$eval('#passphrase',n=>n.value),'');
+  assert.equal(await shown('#passphraseRow'),true);
+  await page.type('#passphrase','key-pass');
+  await page.click('#next');
   await page.waitForFunction(()=>window.ticks>=2);
+  assert.equal(await page.$eval('#passphrase',n=>n.value),'');
+  assert.equal(await page.$eval('#passphraseRow',n=>n.hidden),true);
+  assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('key-pass')),false);
   assert.equal(await page.evaluate(()=>pollDelay()),1000);
   assert.equal(await page.$eval('#navBack',b=>b.disabled),true);
   assert.equal(await page.$eval('#readRate',n=>n.textContent),'1.0 KiB/s');
@@ -300,8 +322,10 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     window.watchIDs=new Set();
     window.watchPolls={};
     window.watchStarts=0;
-    api.StartWatch=async(id,p,password)=>{
+    window.watchPassphrases=[];
+    api.StartWatch=async(id,p,password,passphrase)=>{
       if(p.Fingerprint!=='test-pin'||password!==(p.passwordLogin?'watch-test':''))throw Error('wrong credentials');
+      window.watchPassphrases.push(passphrase);
       window.watchStarts++;
       if(window.cancelKey)return false;
       window.watchIDs.add(id);
@@ -329,6 +353,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await navKey('ArrowLeft');
   assert.equal(await page.evaluate(()=>document.querySelector('#watchPassword').value),'');
   await selectWatch(1);
+  assert.equal(await shown('#watchPassphraseRow'),false);
   await page.type('#watchPassword','watch-test');
   await page.click('#watchConnect');
   await page.waitForSelector('#fleetCards .watchCard:nth-child(2).live');
@@ -338,8 +363,12 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.waitForFunction(()=>!!window.delayedWatch);
   await page.evaluate(()=>window.delayWatch=false);
   await selectWatch(4);
+  assert.equal(await shown('#watchPassphraseRow'),true);
+  await page.type('#watchPassphrase','watch-key');
   await page.click('#watchConnect');
   await page.waitForFunction(()=>document.querySelectorAll('#fleetCards .live').length===3);
+  assert.deepEqual(await page.evaluate(()=>window.watchPassphrases.slice(0,3)),['','','watch-key']);
+  assert.equal(await page.$eval('#watchPassphrase',n=>n.value),'');
   assert.equal(await page.evaluate(()=>document.querySelector('#fleetList .watchTarget:last-child button').disabled),true);
   await page.waitForFunction(()=>window.watchPolls[1]===2);
   assert.match(await page.evaluate(()=>document.querySelector('#fleetCards .watchCard:nth-child(2)').textContent),/70.0%.*1.0 KiB.*บริการขัดข้อง 1/);
@@ -677,6 +706,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, key passphrase prompt, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
