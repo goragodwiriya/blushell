@@ -33,13 +33,36 @@ func (d *Desktop) Inspect(t Target) (string, error) {
 func (d *Desktop) ChooseKey(p Profile) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	path, err := runtime.OpenFileDialog(d.ctx, runtime.OpenDialogOptions{Title: "เลือก SSH Private Key"})
+	path, err := runtime.OpenFileDialog(d.ctx, runtime.OpenDialogOptions{
+		Title:            "เลือก SSH Private Key",
+		DefaultDirectory: keyDirectory(d.path),
+		// Keys live in ~/.ssh, which GTK hides unless asked to show dotfiles.
+		ShowHiddenFiles: true,
+	})
 	if err != nil || path == "" {
 		return "", err
 	}
 	d.path = path
 	d.selected = p
 	return filepath.Base(path), nil
+}
+
+// keyDirectory opens the chooser where keys usually are: the folder of the
+// last selected key, then ~/.ssh, then the home folder.
+func keyDirectory(last string) string {
+	var dirs []string
+	if last != "" {
+		dirs = append(dirs, filepath.Dir(last))
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		dirs = append(dirs, filepath.Join(home, ".ssh"), home)
+	}
+	for _, dir := range dirs {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			return dir
+		}
+	}
+	return ""
 }
 
 func loadKey(path string) (ssh.Signer, error) {
