@@ -70,6 +70,11 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       return {Entries:[{Time:t,Level:3,Source:'nginx[12]',Text:'bind() failed'},{Time:t+1e6,Level:4,Source:'php-fpm',Text:'slow'},{Time:t+2e6,Level:6,Source:'cron[1]',Text:'ok'}],
         Cursor:'c3',Warning:'Hint: limited'};
     },
+    LogSites:async sudo=>{window.siteListSudo=sudo;const f=(Customer,Domain,Kind,Path,Readable=true)=>({Customer,User:Customer,Domain,Kind,Path,Size:100,Readable});
+      return {Source:'PANEL',Sites:[{Customer:'shop',User:'shop',Domain:'blog.example.com'},{Customer:'shop',User:'shop',Domain:'shop.example.com'},{Customer:'studio',User:'studio',Domain:'studio.example.com'}],
+        Files:[f('shop','','php-8.3-error','/home/shop/logs/php-8.3-error.log'),f('shop','shop.example.com','access','/home/shop/logs/shop.example.com/access.log'),
+          f('shop','shop.example.com','error','/home/shop/logs/shop.example.com/error.log',false),f('shop','shop.example.com','access (1)','/home/shop/logs/shop.example.com/access.log.1'),
+          f('studio','studio.example.com','error','/home/studio/logs/studio.example.com/error.log')]};},
     LogFiles:async()=>[{Path:'/var/log/auth.log',Size:10,Readable:false},{Path:'/var/log/syslog',Size:2048,Readable:true}],
     SaveLog:async(name,text)=>{window.savedLog=[name,text];return true;},
     Tick:async process=>{
@@ -176,6 +181,23 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.waitForFunction(()=>window.logReads.at(-1).Unit==='nginx.service');
   assert.equal(await page.$eval('#logSource',n=>n.value),'journal');
   assert.equal(await page.evaluate(()=>window.logReads.at(-1).Source),'journal');
+  // BluHost keeps site logs in the owner's home. Choose by customer and site.
+  await page.waitForFunction(()=>!busy);
+  await page.evaluate(()=>openLogs({customer:'shop',domain:'shop.example.com'}));
+  await page.waitForFunction(()=>window.logReads.at(-1).Path==='/home/shop/logs/shop.example.com/access.log');
+  assert.equal(await page.evaluate(()=>window.logReads.at(-1).Source),'file');
+  assert.equal(await page.$eval('#logSource',n=>n.value),'site');
+  assert.equal(await page.$eval('#logCustomer',n=>n.value),'shop');
+  assert.match(await page.$eval('#logStatus',n=>n.textContent),/^BluHost · shop · shop.example.com · Access/);
+  assert.deepEqual(await page.$$eval('#logSite optgroup',g=>g.map(x=>x.label)),['blog.example.com','shop.example.com','PHP-FPM ของบัญชี shop']);
+  assert.match(await page.$eval('#logSite',n=>n.textContent),/ไม่พบไฟล์ Log.*Error · 100 B · ต้องใช้ sudo.*สำเนา 1.*PHP 8.3 Error \(ทั้งบัญชี\)/);
+  await page.select('#logCustomer','studio');
+  await page.waitForFunction(()=>window.logReads.at(-1).Path==='/home/studio/logs/studio.example.com/error.log');
+  await page.click('#logSudo');
+  await page.waitForFunction(()=>window.siteListSudo===true&&window.logReads.at(-1).Sudo===true);
+  assert.equal(await page.$eval('#logCustomer',n=>n.value),'studio');
+  await page.click('#logSudo');
+  await page.waitForFunction(()=>!busy);
   await page.click('#overview');
   // Multiple independently timed watches must leave the current workspace intact.
   await page.evaluate(()=>{
@@ -272,6 +294,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#userRows tr:nth-child(2) button');
   await page.click('#navBack');
   assert.equal(await page.$eval('#userDetail h2',el=>el.textContent),'example');
+  assert.match(await page.$eval('#userDetail',n=>n.textContent),/ดู Log ของลูกค้า/);
   await page.click('#navForward');
   assert.equal(await page.$eval('#userDetail h2',el=>el.textContent),'studio');
   await page.click('[data-category=important]');

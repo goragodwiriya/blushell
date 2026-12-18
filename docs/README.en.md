@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.10.0
+# BluPanel Desktop 0.11.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -58,7 +58,7 @@ Open **เครื่องมือ** before connecting to preview commands. W
 | Tools → services and schedules | Check failed services, follow the journal, list sessions, login history and timers, view or edit Cron, list available apt/dnf updates |
 | Tools → web, databases and containers | Find runtimes including PHP, Node.js, Python, Go, Java, .NET, Ruby and Rust, check Nginx/Apache and certificates, open MariaDB/psql, list Docker/Podman containers |
 | SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
-| Logs | Read the whole systemd journal or one unit, kernel messages and files in /var/log, filter by level and text, follow new lines and save to a file |
+| Logs | Read the whole systemd journal or one unit, kernel messages, BluHost customers’ site and PHP logs and files in /var/log, filter by level and text, follow new lines and save to a file |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
 Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Each SFTP operation has a two-minute deadline and can delay dashboard sampling.
@@ -84,9 +84,12 @@ Saving requires SFTP write access to the file and its parent directory, plus `po
 1. Open the **Log** tab. The app immediately reads the latest 500 systemd journal entries from the past hour. Choose the **แหล่ง** (source): Journal, Kernel or **ไฟล์ /var/log**. Narrow by unit such as `nginx` or `php8.3-fpm.service`, time range, level and up to 5,000 lines. Changing an option rereads at once. On the overview, select a service name and choose **เปิดในหน้า Log**.
 2. Type in **กรองข้อความ** to highlight text in the loaded lines. Clear **เฉพาะบรรทัดที่ตรง** to keep surrounding lines visible. Journal levels come from the PRIORITY field. For text files the app guesses a level from words such as error, warning and notice, only for coloring and filtering.
 3. Select **ติดตาม** to read new lines every 2 seconds. The journal resumes after the last cursor and files after the last byte offset. When a file is rotated or truncated, the app inserts a separator and reads the new file from its start. An unfinished last line appears dimmed until complete. Following stops on leaving the Log view or losing the connection. `.gz` archives can be read but not followed.
-4. **บันทึกเป็นไฟล์** writes the lines that match the current filters to a new local file. **ล้าง** clears the screen and keeps following from the same position. Up to 5,000 lines stay in memory and are discarded on host switch or disconnect.
+4. **BluHost customer logs**: choose the **เว็บของ BluHost** source, then a **ลูกค้า** (customer) and a **Log ของเว็บ** (site log). Or open them from the hosting view (select a BluHost domain and choose **ดู Log ของเว็บนี้**, or select a customer and choose **ดู Log ของลูกค้า**) and from a customer’s details in the accounts view. Each site has its own access and error log. PHP error and slow logs belong to the whole account per PHP version, because one customer’s sites share a pool. Rotated files appear as copies.
+5. **บันทึกเป็นไฟล์** writes the lines that match the current filters to a new local file. **ล้าง** clears the screen and keeps following from the same position. Up to 5,000 lines stay in memory and are discarded on host switch or disconnect.
 
 The log viewer only reads, over one additional SSH connection, so it never delays the dashboard and also works in direct Terminal mode. Commands are built from validated options only. Only regular files below /var/log, at most four levels deep, are offered; symbolic links are not followed and binary files such as wtmp, btmp and journal files are skipped. Each read covers at most the last 2 MiB of a file, lines over 4 KiB are cut and terminal control sequences are removed before display. Journal times use the administrator’s local time zone.
+
+BluHost keeps website logs inside the customer’s home, not in /var/log: `<home>/logs/<domain>/` in the cPanel layout, `<home>/domains/<domain>/logs/` in the phpcp layout, and PHP-FPM logs at `<home>/logs/php-<version>-error.log` and `-slow.log`. The app reads sites and owners from `/var/lib/phpcp/panel.db` read-only, finds each home with `getent passwd` and checks both layouts, so it needs neither the `users_dir` setting nor each account’s layout. Only those log names can be opened. Because customers own these folders, the app opens each file once and confirms it is still a regular file of the same name, never a link. BluHost log folders are mode 0750 for the customer and panel.db is usually root-only, so **sudo** is normally required; toggling it reloads the list. The panel’s own logs live in `/var/log/phpcp` and open from the **ไฟล์ /var/log** source.
 
 Accounts outside the adm or systemd-journal groups may see only their own messages; any journalctl hint appears in the status line. The **sudo** option runs `sudo -n`, so the account needs passwordless sudo. Otherwise use **ติดตาม Log** in the tools view or the terminal instead.
 

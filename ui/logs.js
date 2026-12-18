@@ -4,7 +4,7 @@ const logLimit=5000,logLevels=['EMERG','ALERT','CRIT','ERR','WARN','NOTICE','INF
 const logRank={err:3,warning:4,notice:5,info:6};
 let logEntries=[],logPending='',logUsed=null,logCursor='',logOffset=0,logInode='',logEnded=false;
 let logPartial=false,logWarning='',logReadAt=null,logFilesLoaded=false;
-let following=false,followTimer=null,followGen=0,logGen=0;
+let following=false,followTimer=null,followGen=0,logGen=0,siteLogs=null;
 
 function logTime(us){
   const d=new Date(us/1000),p=n=>String(n).padStart(2,'0');
@@ -17,19 +17,34 @@ function logSize(n){
 function syncLogControls(){
   const source=$('logSource').value;
   $('logUnitRow').hidden=source!=='journal';
-  $('logFileRow').hidden=$('logFiles').hidden=source!=='file';
-  $('logSinceRow').hidden=source==='file';
+  $('logFileRow').hidden=source!=='file';
+  $('logCustomerRow').hidden=$('logSiteRow').hidden=source!=='site';
+  $('logFiles').hidden=!['file','site'].includes(source);
+  $('logSinceRow').hidden=['file','site'].includes(source);
 }
 function logControls(){
   const source=$('logSource').value;
   let unit=source==='journal'?$('logUnit').value.trim():'';
   if(unit&&!/\.(service|socket|timer|mount|scope|path|target)$/.test(unit))unit+='.service';
-  return {Source:source,Unit:unit,Path:source==='file'?$('logFile').value:'',
-    Since:source==='file'?'':$('logSince').value,Priority:source==='file'?'':$('logLevel').value,
+  // A BluHost site log is an ordinary file read; Go accepts only BluHost log names.
+  const file=['file','site'].includes(source);
+  return {Source:file?'file':source,Unit:unit,Path:source==='file'?$('logFile').value:source==='site'?$('logSite').value:'',
+    Since:file?'':$('logSince').value,Priority:file?'':$('logLevel').value,
     Lines:Number($('logLines').value),Sudo:$('logSudo').checked,Cursor:'',Offset:0,Inode:''};
+}
+function siteEntry(path){
+  return siteLogs?.Files.find(f=>f.Path===path);
+}
+function kindLabel(kind){
+  const [, name,rotated]=kind.match(/^(\S+)(?: \((.+)\))?$/)||[,kind];
+  const php=name.match(/^php-(.+)-(error|slow)$/);
+  const label=php?'PHP '+php[1]+(php[2]==='slow'?' Slow':' Error')+' (ทั้งบัญชี)':name==='access'?'Access':name==='error'?'Error':name;
+  return label+(rotated?' · สำเนา '+rotated:'');
 }
 function logLabel(q=logUsed){
   if(!q)return '';
+  const site=q.Source==='file'&&siteEntry(q.Path);
+  if(site)return 'BluHost · '+site.Customer+' · '+(site.Domain||'บัญชี')+' · '+kindLabel(site.Kind);
   if(q.Source==='file')return q.Path;
   return q.Source==='kernel'?'Kernel':q.Unit?'Journal · '+q.Unit:'Journal ทั้งระบบ';
 }
@@ -130,7 +145,7 @@ function applyLog(r,fresh){
 function loadLogs(){
   if(busy||!needServer())return;
   const q=logControls();
-  if(q.Source==='file'&&!q.Path){notify('เลือกไฟล์ Log ก่อน');return;}
+  if(q.Source==='file'&&!q.Path){notify($('logSource').value==='site'?'เลือกลูกค้าและ Log ของเว็บก่อน':'เลือกไฟล์ Log ก่อน');return;}
   const resume=following,gen=++logGen,host=current;
   stopFollow();
   run(async()=>{
@@ -201,6 +216,61 @@ function listLogFiles(then){
     if(then&&select.value)setTimeout(loadLogs);
   });
 }
+// BluHost writes each website's logs inside its owner's home. The list comes
+// from panel.db and the files found there, never from a typed path.
+function listSiteLogs(then,pick=null){
+  if(!needServer())return;
+  const host=current;
+  run(async()=>{
+    const result=await api.LogSites($('logSudo').checked);
+    if(host!==current)return;
+    siteLogs=result;
+    fillCustomers(pick?.customer);
+    if(pick)fillSiteFiles(pick.domain);
+    if(result.Source==='NO_PANEL')notify('ไม่พบหรืออ่าน /var/lib/phpcp/panel.db ไม่ได้ · ลองติ๊ก sudo');
+    else if(result.Source==='UNAVAILABLE')notify('อ่าน panel.db ไม่ได้ · ต้องมี sqlite3 หรือ Python 3 บนเครื่อง');
+    else if(!result.Files.length)notify(result.Sites.length?'ไม่พบไฟล์ Log ในโฟลเดอร์ของลูกค้า · ลองติ๊ก sudo':'ยังไม่มีเว็บใน BluHost');
+    if(then&&$('logSite').value)setTimeout(loadLogs);
+  });
+}
+function siteCustomers(){
+  const names=new Set([...siteLogs.Sites,...siteLogs.Files].map(s=>s.Customer));
+  return [...names].sort();
+}
+function fillCustomers(chosen){
+  const select=$('logCustomer'),previous=chosen||select.value;
+  select.replaceChildren();
+  for(const name of siteCustomers()){
+    const sites=siteLogs.Sites.filter(s=>s.Customer===name).length;
+    select.append(new Option(name+' · '+sites+' เว็บ',name));
+  }
+  if(!select.options.length)select.append(new Option('ไม่พบลูกค้า',''));
+  if([...select.options].some(o=>o.value===previous))select.value=previous;
+  fillSiteFiles();
+}
+function fillSiteFiles(domain){
+  const select=$('logSite'),customer=$('logCustomer').value,previous=select.value;
+  select.replaceChildren();
+  const files=siteLogs?.Files.filter(f=>f.Customer===customer)||[];
+  const domains=[...new Set(siteLogs?.Sites.filter(s=>s.Customer===customer).map(s=>s.Domain))];
+  for(const name of domains){
+    const group=document.createElement('optgroup');group.label=name;
+    const own=files.filter(f=>f.Domain===name);
+    for(const f of own)group.append(new Option(kindLabel(f.Kind)+' · '+logSize(f.Size)+(f.Readable?'':' · ต้องใช้ sudo'),f.Path));
+    if(!own.length){const none=new Option('ไม่พบไฟล์ Log','');none.disabled=true;group.append(none);}
+    select.append(group);
+  }
+  const shared=files.filter(f=>!f.Domain);
+  if(shared.length){
+    const group=document.createElement('optgroup');group.label='PHP-FPM ของบัญชี '+customer;
+    for(const f of shared)group.append(new Option(kindLabel(f.Kind)+' · '+logSize(f.Size)+(f.Readable?'':' · ต้องใช้ sudo'),f.Path));
+    select.append(group);
+  }
+  // Prefer the chosen site's live error log, then its access log, readable first.
+  const order=f=>(f.Domain===domain?0:8)+(f.Readable?0:4)+(f.Kind==='error'?0:f.Kind==='access'?1:2);
+  const best=files.filter(f=>!f.Kind.includes('(')).sort((a,b)=>order(a)-order(b))[0];
+  select.value=domain===undefined&&files.some(f=>f.Path===previous)?previous:best?.Path||'';
+}
 function openLogs(options={}){
   if(!needServer())return;
   if(activePage!=='logPage')page('logPage');
@@ -208,6 +278,14 @@ function openLogs(options={}){
   if(options.unit){
     $('logSource').value='journal';
     $('logUnit').value=options.unit;
+  }
+  if(options.customer){
+    $('logSource').value='site';
+    syncLogControls();
+    if(!siteLogs)return listSiteLogs(true,options);
+    fillCustomers(options.customer);
+    fillSiteFiles(options.domain);
+    return loadLogs();
   }
   syncLogControls();
   if(options.unit||!logUsed)loadLogs();
@@ -219,7 +297,8 @@ function resetLogs(){
   stopFollow();
   logGen++;
   logEntries=[];logPending='';logUsed=null;logCursor='';logOffset=0;logInode='';logEnded=false;
-  logPartial=false;logWarning='';logReadAt=null;logFilesLoaded=false;
+  logPartial=false;logWarning='';logReadAt=null;logFilesLoaded=false;siteLogs=null;
+  $('logCustomer').replaceChildren(new Option('กดรายการไฟล์',''));$('logSite').replaceChildren();
   $('logUnit').value='';$('logQuery').value='';
   $('logFile').replaceChildren(new Option('กดรายการไฟล์',''));
   $('logOutput').replaceChildren();
@@ -231,7 +310,8 @@ async function saveLogs(){
   const lines=logEntries.filter(e=>!e.marker&&logVisible(e,q,max)).map(e=>
     [e.Time?logTime(e.Time):'',e.Time&&e.Level>=0?logLevels[e.Level]:'',e.Source,e.Text].filter(Boolean).join('  '));
   if(!lines.length){notify('ไม่มีบรรทัดให้บันทึก');return;}
-  const base=logUsed.Source==='file'?logUsed.Path.split('/').pop():logUsed.Source+(logUsed.Unit?'-'+logUsed.Unit:'');
+  const site=siteEntry(logUsed.Path);
+  const base=logUsed.Source==='file'?(site?(site.Domain||site.Customer)+'-':'')+logUsed.Path.split('/').pop():logUsed.Source+(logUsed.Unit?'-'+logUsed.Unit:'');
   const name=base.replace(/\.gz$/,'')+'-'+current.Target.Host+'.log';
   run(async()=>{if(await api.SaveLog(name,lines.join('\n')+'\n'))notify('บันทึก '+lines.length+' บรรทัดแล้ว');});
 }
@@ -245,11 +325,20 @@ function wireLogs(){
   };
   $('logSource').onchange=()=>{
     syncLogControls();
-    if($('logSource').value==='file'&&!logFilesLoaded)listLogFiles(true);
+    const source=$('logSource').value;
+    if(source==='file'&&!logFilesLoaded)listLogFiles(true);
+    else if(source==='site'&&!siteLogs)listSiteLogs(true);
     else loadLogs();
   };
-  $('logFiles').onclick=()=>listLogFiles(false);
-  for(const id of ['logFile','logSince','logLines','logSudo','logUnit'])$(id).onchange=loadLogs;
+  $('logFiles').onclick=()=>$('logSource').value==='site'?listSiteLogs(false):listLogFiles(false);
+  for(const id of ['logFile','logSince','logLines','logUnit','logSite'])$(id).onchange=loadLogs;
+  $('logCustomer').onchange=()=>{fillSiteFiles(null);loadLogs();};
+  // sudo can reveal folders the SSH account cannot open, so list them again.
+  $('logSudo').onchange=()=>{
+    if($('logSource').value==='site')listSiteLogs(true);
+    else if($('logSource').value==='file')listLogFiles(true);
+    else loadLogs();
+  };
   $('logLevel').onchange=()=>{if(logUsed?.Source==='file')renderLogs();else loadLogs();};
   $('logQuery').oninput=$('logOnly').onchange=()=>renderLogs();
   $('logWrap').onchange=()=>$('logOutput').classList.toggle('wrap',$('logWrap').checked);

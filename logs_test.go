@@ -2,6 +2,7 @@ package main
 
 import (
 	"compress/gzip"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,9 @@ func TestLogQueries(t *testing.T) {
 		{Source: "kernel", Unit: "ignored'unit", Since: "boot"},
 		{Source: "file", Path: "/var/log/nginx/error.log"},
 		{Source: "file", Path: "/var/log/syslog.2.gz", Offset: 10, Inode: "123"},
+		{Source: "file", Path: "/home/shop/logs/shop.example.com/access.log"},
+		{Source: "file", Path: "/srv/phpcp/users/shop/domains/shop.example.com/logs/error.log.1"},
+		{Source: "file", Path: "/home/shop/logs/php-8.3-error.log.2.gz"},
 	} {
 		if _, err := logScript(good); err != nil {
 			t.Fatal(good, err)
@@ -37,6 +41,12 @@ func TestLogQueries(t *testing.T) {
 		{Source: "file", Path: "/var/log/a/b/c/d/e.log"},
 		{Source: "file", Path: "/var/log/x.log", Inode: "1;id"},
 		{Source: "file", Path: "/var/log/x.log", Offset: -1},
+		{Source: "file", Path: "/home/shop/logs/shop.example.com/secret.txt"},
+		{Source: "file", Path: "/home/shop/logs/../../etc/logs/a/access.log"},
+		{Source: "file", Path: "/home/shop/.ssh/logs/a/id_rsa"},
+		{Source: "file", Path: "/home/shop/logs/php-8.3-error.log/../x"},
+		{Source: "file", Path: "/home/s p/logs/a.com/access.log"},
+		{Source: "file", Path: "/home/shop/logs/A.com/access.log"},
 	} {
 		if _, err := logScript(bad); err == nil {
 			t.Fatal("accepted", bad)
@@ -229,6 +239,9 @@ func testRemoteLogs(t *testing.T, d *Desktop) {
 			t.Fatal("journal", err)
 		}
 	}
+	if sites, err := d.LogSites(false); err != nil || sites.Source == "" {
+		t.Fatal("BluHost listing", sites, err)
+	}
 	d.mu.Lock()
 	d.reset()
 	d.mu.Unlock()
@@ -237,6 +250,93 @@ func testRemoteLogs(t *testing.T, d *Desktop) {
 	}
 	if _, err := d.ReadLog(LogQuery{Source: "file", Path: name}); err == nil {
 		t.Fatal("read after reset")
+	}
+}
+
+// The listing script runs here against a temporary panel.db, with getent
+// replaced so that homes resolve into a temporary directory.
+func TestSiteLogs(t *testing.T) {
+	if _, err := exec.LookPath("sqlite3"); err != nil {
+		t.Skip("sqlite3 not installed")
+	}
+	dir := t.TempDir()
+	db := filepath.Join(dir, "panel.db")
+	setup := exec.Command("sqlite3", db)
+	setup.Stdin = strings.NewReader(`CREATE TABLE users(id, username, system_user);
+CREATE TABLE sites(owner_user_id, primary_domain);
+INSERT INTO users VALUES(1,'shop','shop'),(2,'studio',NULL),(3,'bad','x y');
+INSERT INTO sites VALUES(1,'shop.example.com'),(1,'blog.example.com'),(2,'studio.example.com'),(3,'bad.example.com'),(2,'Evil;rm');`)
+	if out, err := setup.CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+	bin := filepath.Join(dir, "bin")
+	os.Mkdir(bin, 0700)
+	os.WriteFile(filepath.Join(bin, "getent"), []byte("#!/bin/sh\necho \"$2:x:1000:1000::"+dir+"/home/$2:/bin/sh\"\n"), 0700)
+	mk := func(name, text string) string {
+		full := filepath.Join(dir, "home", name)
+		os.MkdirAll(filepath.Dir(full), 0700)
+		os.WriteFile(full, []byte(text), 0600)
+		return full
+	}
+	access := mk("shop/logs/shop.example.com/access.log", "GET / 200\nGET /x 500 error\n")
+	mk("shop/logs/shop.example.com/access.log.2.gz", "")
+	mk("shop/logs/shop.example.com/notes.txt", "private")
+	mk("shop/logs/php-8.3-error.log", "PHP Fatal error\n")
+	phpcp := mk("studio/domains/studio.example.com/logs/error.log", "[error] boom\n")
+	os.Symlink("/etc/passwd", filepath.Join(dir, "home/shop/logs/blog.example.com.error.log"))
+	os.MkdirAll(filepath.Join(dir, "home/shop/logs/blog.example.com"), 0700)
+	os.Symlink("/etc/hostname", filepath.Join(dir, "home/shop/logs/blog.example.com/error.log"))
+
+	run := func(script string) []byte {
+		cmd := exec.Command("sh", "-s")
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+		cmd.Stdin = strings.NewReader(script)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	list, err := parseSiteLogs(run(fmt.Sprintf(siteLogScript, quote(db), 2000)))
+	if err != nil || list.Source != "PANEL" {
+		t.Fatal(list, err)
+	}
+	// "x y" and "Evil;rm" never reach a path. A missing system_user falls back to the username.
+	if len(list.Sites) != 3 || list.Sites[0] != (SiteRef{"shop", "shop", "blog.example.com"}) || list.Sites[2] != (SiteRef{"studio", "studio", "studio.example.com"}) {
+		t.Fatal("sites", list.Sites)
+	}
+	var got []string
+	for _, f := range list.Files {
+		got = append(got, f.Customer+" "+f.Domain+" "+f.Kind+" "+strings.TrimPrefix(f.Path, dir))
+	}
+	want := []string{
+		"shop  php-8.3-error /home/shop/logs/php-8.3-error.log",
+		"shop shop.example.com access /home/shop/logs/shop.example.com/access.log",
+		"shop shop.example.com access (2.gz) /home/shop/logs/shop.example.com/access.log.2.gz",
+		"studio studio.example.com error /home/studio/domains/studio.example.com/logs/error.log",
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("files\n%s", strings.Join(got, "\n"))
+	}
+	q, _ := LogQuery{Source: "file", Path: access, Lines: 10}.check()
+	script, _ := logScript(q)
+	r, err := parseLog(run(script), q)
+	if err != nil || texts(r) != "GET / 200|GET /x 500 error" || r.Entries[1].Level != 3 {
+		t.Fatal(r, err)
+	}
+	q.Path = phpcp
+	script, _ = logScript(q)
+	if r, err = parseLog(run(script), q); err != nil || texts(r) != "[error] boom" {
+		t.Fatal("phpcp layout", r, err)
+	}
+	q.Path = filepath.Join(dir, "home/shop/logs/blog.example.com/error.log")
+	script, _ = logScript(q)
+	if _, err = parseLog(run(script), q); err == nil {
+		t.Fatal("read through a symbolic link")
+	}
+	none, err := parseSiteLogs(run(fmt.Sprintf(siteLogScript, quote(filepath.Join(dir, "none.db")), 10)))
+	if err != nil || none.Source != "NO_PANEL" || len(none.Files) != 0 {
+		t.Fatal(none, err)
 	}
 }
 

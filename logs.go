@@ -25,6 +25,11 @@ import (
 // fields; remote text is parsed as data and never becomes part of a command.
 var logRoot = "/var/log"
 
+// BluHost keeps each website's logs inside the owner's home, never in /var/log:
+// <home>/logs/<domain>/ in the cPanel layout, <home>/domains/<domain>/logs/ in
+// the phpcp layout, and one PHP-FPM log per account and version in <home>/logs.
+var panelDB = "/var/lib/phpcp/panel.db"
+
 const (
 	logMaxLines  = 5000
 	logByteLimit = 2 << 20
@@ -80,6 +85,7 @@ var (
 	logCursor     = regexp.MustCompile(`^[A-Za-z0-9=;_-]{1,512}$`)
 	logSegment    = regexp.MustCompile(`^[A-Za-z0-9_@+-][A-Za-z0-9._@+-]{0,127}$`)
 	logInode      = regexp.MustCompile(`^[0-9]{1,20}$`)
+	siteLogPath   = regexp.MustCompile(`^(/[A-Za-z0-9_][A-Za-z0-9._-]{0,127}){1,6}/(logs/[a-z0-9][a-z0-9.-]{0,252}/(access|error)\.log|domains/[a-z0-9][a-z0-9.-]{0,252}/logs/(access|error)\.log|logs/php-[0-9]{1,2}\.[0-9]{1,2}-(error|slow)\.log)(\.[0-9]{1,3}(\.gz)?)?$`)
 	ansiCodes     = regexp.MustCompile(`\x1b(\[[0-9;?]*[ -/]*[@-~]|\][^\x07\x1b]*(\x07|\x1b\\)?|[@-Z\\-_])`)
 	errorWords    = regexp.MustCompile(`(?i)\b(emerg|emergency|alert|crit|critical|fatal|panic|err|error|errors|failed|failure|denied|refused)\b|\[(error|crit|alert|emerg)\]`)
 	warnWords     = regexp.MustCompile(`(?i)\b(warn|warning|warnings|deprecated|timeout|timed out)\b|\[warn\]`)
@@ -87,10 +93,17 @@ var (
 	debugWords    = regexp.MustCompile(`(?i)\b(debug|trace)\b|\[debug\]`)
 )
 
-// validLogPath accepts real paths below logRoot, up to four levels deep.
+// validLogPath accepts real paths below logRoot, up to four levels deep, and
+// the per-website and per-account log names that BluHost writes in a home.
 func validLogPath(name string) bool {
+	if path.Clean(name) != name || strings.Contains(name, "/../") {
+		return false
+	}
+	if siteLogPath.MatchString(name) {
+		return true
+	}
 	rest, ok := strings.CutPrefix(name, logRoot+"/")
-	if !ok || path.Clean(name) != name {
+	if !ok {
 		return false
 	}
 	parts := strings.Split(rest, "/")
@@ -130,7 +143,7 @@ func (q LogQuery) check() (LogQuery, error) {
 		}
 	case "file":
 		if !validLogPath(q.Path) {
-			return q, errors.New("เลือกไฟล์ภายใต้ " + logRoot + " เท่านั้น")
+			return q, errors.New("เลือกไฟล์ภายใต้ " + logRoot + " หรือ Log เว็บของ BluHost เท่านั้น")
 		}
 		if q.Offset < 0 || (q.Inode != "" && !logInode.MatchString(q.Inode)) {
 			return q, bad
@@ -188,14 +201,19 @@ inode=%s
 follow=%s
 if [ -L "$f" ] || [ ! -f "$f" ]; then echo 'BLULOG MISSING'; exit 0; fi
 if [ ! -r "$f" ]; then echo 'BLULOG DENIED'; exit 0; fi
-meta=$(stat -c '%%i %%s %%Y' -- "$f" 2>/dev/null) || { echo 'BLULOG DENIED'; exit 0; }
+# Customers own the folders that hold their logs. Read through one descriptor
+# and confirm it is still the regular file the path names, under the same name.
+exec 3<"$f" 2>/dev/null || { echo 'BLULOG DENIED'; exit 0; }
+opened=$(readlink -f "/proc/$$/fd/3" 2>/dev/null)
+if [ ! -f "/proc/$$/fd/3" ] || [ "$opened" != "$(readlink -f -- "$f" 2>/dev/null)" ] || [ "${opened##*/}" != "${f##*/}" ]; then echo 'BLULOG MISSING'; exit 0; fi
+meta=$(stat -L -c '%%i %%s %%Y' "/proc/$$/fd/3" 2>/dev/null) || { echo 'BLULOG DENIED'; exit 0; }
 set -- $meta
 id=$1; size=$2
 case "$f" in
 *.gz)
   echo "BLULOG FILE $id $size 0 gz"
   echo 'BLULOG DATA'
-  gzip -dc -- "$f" | tail -c "$limit"
+  gzip -dc <&3 | tail -c "$limit"
   exit 0;;
 esac
 start=0
@@ -205,7 +223,7 @@ fi
 if [ $((size - start)) -gt "$limit" ]; then start=$((size - limit)); echo 'BLULOG SKIP'; fi
 echo "BLULOG FILE $id $size $start"
 echo 'BLULOG DATA'
-if [ "$size" -gt "$start" ]; then tail -c +$((start + 1)) -- "$f" | head -c $((size - start)); fi
+if [ "$size" -gt "$start" ]; then tail -c +$((start + 1)) <&3 | head -c $((size - start)); fi
 `, quote(q.Path), logByteLimit, q.Offset, quote(q.Inode), follow)
 }
 
@@ -549,6 +567,105 @@ func (d *Desktop) LogFiles(sudo bool) ([]LogFile, error) {
 		list = list[:logFileLimit]
 	}
 	return list, nil
+}
+
+type SiteLog struct {
+	Customer, User, Domain, Kind, Path string
+	Size, Modified                     int64
+	Readable                           bool
+}
+
+type SiteRef struct{ Customer, User, Domain string }
+
+type SiteLogs struct {
+	Source string // PANEL, NO_PANEL or UNAVAILABLE, as for the hosting inventory
+	Sites  []SiteRef
+	Files  []SiteLog
+}
+
+// The rows come from panel.db, so every field is checked again in the shell
+// before it becomes part of a path, and again in Go before it is offered.
+const siteLogScript = `db=%s
+if [ ! -r "$db" ]; then echo 'BLULOG NO_PANEL'; exit 0; fi
+query="SELECT s.primary_domain||' '||u.username||' '||coalesce(nullif(u.system_user,''),u.username) FROM sites s JOIN users u ON u.id=s.owner_user_id ORDER BY u.username,s.primary_domain LIMIT %d"
+if command -v sqlite3 >/dev/null; then rows=$(sqlite3 -batch -init /dev/null -readonly "$db" "$query" 2>/dev/null) || { echo 'BLULOG UNAVAILABLE'; exit 0; }
+elif command -v python3 >/dev/null; then rows=$(python3 -I -B -c 'import sys,sqlite3
+db=sqlite3.connect("file:"+sys.argv[1]+"?mode=ro",uri=True,timeout=2)
+for row in db.execute(sys.argv[2]): print(row[0])' "$db" "$query" 2>/dev/null) || { echo 'BLULOG UNAVAILABLE'; exit 0; }
+else echo 'BLULOG UNAVAILABLE'; exit 0; fi
+echo 'BLULOG PANEL'
+emit(){
+  [ -f "$4" ] && [ ! -L "$4" ] || return 0
+  meta=$(stat -c '%%s %%Y' -- "$4" 2>/dev/null) || return 0
+  r=0; [ -r "$4" ] && r=1
+  printf 'F %%s %%s %%s %%s %%s %%s\n' "$1" "$2" "$3" "$meta" "$r" "$4"
+}
+seen=' '
+printf '%%s\n' "$rows" | while read -r domain customer user; do
+  case "$domain" in ''|*[!a-z0-9.-]*) continue;; esac
+  case "$customer$user" in *[!A-Za-z0-9_.-]*) continue;; esac
+  echo "S $domain $customer $user"
+  home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+  case "$home" in /*) ;; *) continue;; esac
+  for dir in "$home/logs/$domain" "$home/domains/$domain/logs"; do
+    for f in "$dir"/access.log* "$dir"/error.log*; do emit "$domain" "$customer" "$user" "$f"; done
+  done
+  case "$seen" in *" $user "*) continue;; esac
+  seen="$seen$user "
+  for f in "$home"/logs/php-*-error.log* "$home"/logs/php-*-slow.log*; do emit - "$customer" "$user" "$f"; done
+done
+`
+
+var (
+	siteDomain = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,252}$`)
+	siteUser   = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$`)
+	siteKind   = regexp.MustCompile(`(?:^|/)(access|error|php-[0-9.]+-error|php-[0-9.]+-slow)\.log((?:\.[0-9]+)?(?:\.gz)?)$`)
+)
+
+func parseSiteLogs(data []byte) (SiteLogs, error) {
+	result := SiteLogs{Sites: []SiteRef{}, Files: []SiteLog{}}
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		switch {
+		case len(f) == 2 && f[0] == "BLULOG":
+			result.Source = f[1]
+		case len(f) == 4 && f[0] == "S":
+			if siteDomain.MatchString(f[1]) && siteUser.MatchString(f[2]) && siteUser.MatchString(f[3]) {
+				result.Sites = append(result.Sites, SiteRef{f[2], f[3], f[1]})
+			}
+		case len(f) == 8 && f[0] == "F":
+			e := SiteLog{Customer: f[2], User: f[3], Path: f[7], Readable: f[6] == "1"}
+			if f[1] != "-" {
+				e.Domain = f[1]
+			}
+			var err1, err2 error
+			e.Size, err1 = strconv.ParseInt(f[4], 10, 64)
+			e.Modified, err2 = strconv.ParseInt(f[5], 10, 64)
+			kind := siteKind.FindStringSubmatch(e.Path)
+			if err1 != nil || err2 != nil || kind == nil || !siteLogPath.MatchString(e.Path) || path.Clean(e.Path) != e.Path ||
+				!siteUser.MatchString(e.Customer) || (e.Domain != "" && !siteDomain.MatchString(e.Domain)) {
+				continue
+			}
+			e.Kind = kind[1]
+			if kind[2] != "" {
+				e.Kind += " (" + strings.TrimPrefix(kind[2], ".") + ")"
+			}
+			result.Files = append(result.Files, e)
+		}
+	}
+	if result.Source == "" {
+		return result, errors.New("อ่านรายการ Log ของ BluHost ไม่ครบ")
+	}
+	return result, nil
+}
+
+// LogSites lists the BluHost websites and the log files found for each owner.
+func (d *Desktop) LogSites(sudo bool) (SiteLogs, error) {
+	data, _, err := d.runLog(fmt.Sprintf(siteLogScript, quote(panelDB), 2000), sudo, 4<<20)
+	if err != nil {
+		return SiteLogs{}, err
+	}
+	return parseSiteLogs(data)
 }
 
 // SaveLog writes the lines the user is looking at to a new local file.

@@ -32,7 +32,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.10.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.11.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -114,10 +114,12 @@
 </section>
 <section id="logPage" hidden>
 <div class="logBar">
-<label>แหล่ง<select id="logSource"><option value="journal">Journal</option><option value="kernel">Kernel</option><option value="file">ไฟล์ /var/log</option></select></label>
+<label>แหล่ง<select id="logSource"><option value="journal">Journal</option><option value="kernel">Kernel</option><option value="site">เว็บของ BluHost</option><option value="file">ไฟล์ /var/log</option></select></label>
 <label id="logUnitRow">บริการ<input id="logUnit" list="logUnits" placeholder="ทุกบริการ เช่น nginx" autocomplete="off" spellcheck="false"><datalist id="logUnits"></datalist></label>
 <label id="logFileRow" hidden>ไฟล์<select id="logFile"><option value="">กดรายการไฟล์</option></select></label>
-<button id="logFiles" hidden>รายการไฟล์</button>
+<label id="logCustomerRow" hidden>ลูกค้า<select id="logCustomer"><option value="">กดรายการไฟล์</option></select></label>
+<label id="logSiteRow" hidden>Log ของเว็บ<select id="logSite"></select></label>
+<button id="logFiles" hidden title="อ่านรายการไฟล์ใหม่" aria-label="อ่านรายการไฟล์ใหม่">↻</button>
 <label id="logSinceRow">ช่วงเวลา<select id="logSince"><option value="">ไม่จำกัด</option><option value="15m">15 นาที</option><option value="1h" selected>1 ชั่วโมง</option><option value="6h">6 ชั่วโมง</option><option value="24h">24 ชั่วโมง</option><option value="7d">7 วัน</option><option value="boot">ตั้งแต่บูต</option></select></label>
 <label>ระดับ<select id="logLevel"><option value="">ทั้งหมด</option><option value="err">Error ขึ้นไป</option><option value="warning">Warning ขึ้นไป</option><option value="notice">Notice ขึ้นไป</option><option value="info">Info ขึ้นไป</option></select></label>
 <label>บรรทัด<select id="logLines"><option>200</option><option selected>500</option><option>1000</option><option>2000</option><option>5000</option></select></label>

@@ -5,8 +5,10 @@
 #logUnit{width:175px}
 .logBar .search{flex-direction:row;align-items:center}
 .logBar .search input{border:0;padding:0;border-radius:0}
-#logFile{max-width:330px}
+#logFile,#logSite{max-width:330px}
+#logCustomer{max-width:170px}
 .logBar button{padding:7px 12px;flex:none}
+#logFiles{padding:7px 10px;font-size:16px}
 .logBar .logCheck{flex-direction:row;align-items:center;gap:6px;font-size:13px;color:#33465f;padding-bottom:8px}
 .logFilter{align-items:center}
 .logFilter .search{width:240px;max-width:none;padding:6px 10px;background:#fff}

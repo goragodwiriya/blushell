@@ -101,6 +101,7 @@ function accountDetails(){
   }else detail('บัญชี Linux',a.Name?'ไม่พบใน /etc/passwd':'ยังไม่ผูกบัญชี');
   box.append(dl);
   if(current&&a.UID>=0)box.append(linkButton('จัดการบัญชี Linux',()=>userActions(a)));
+  if(current&&a.Customer)box.append(linkButton('ดู Log ของลูกค้า',()=>openLogs({customer:a.Customer})));
   if(!a.Customer&&a.UID>0&&profiles.includes(current)){
     const tag=element('button',tagged(a)?'เอาป้ายลูกค้าออก':'ติดป้ายลูกค้าในโปรไฟล์');
     tag.onclick=()=>run(async()=>{
