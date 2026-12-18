@@ -118,6 +118,7 @@ func TestLocalSSH(t *testing.T) {
 	if err != nil || tick.CPU == nil || tick.Receive == nil || tick.Services != nil || len(tick.Processes) == 0 || d.live.conn != conn {
 		t.Fatal("tick", err)
 	}
+	testRemoteWatches(t, d, p)
 	d.Pause()
 	if d.live != nil {
 		t.Fatal("live after pause")

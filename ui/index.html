@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="workspace.css">
 <link rel="stylesheet" href="vendor/codemirror/codemirror.css">
 <link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="fleet.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -25,10 +26,11 @@
 <aside>
 <div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><path fill="#4384ff" d="M2 4h19a8 8 0 0 1 0 16H2z"/><path fill="#74cafe" d="M2 16h23a8 8 0 0 1 0 16H2z"/><path fill="#174bcc" d="M2 16h26l-7 4H2z"/><path d="M10 10h9M10 25h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>BluPanel</div>
 <button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่มเซิร์ฟเวอร์</button>
+<button id="openFleet" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>ภาพรวมหลายเครื่อง</button>
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.8.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.9.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -156,6 +158,30 @@
 </div>
 </div>
 </main>
+<dialog id="fleetDialog" aria-labelledby="fleetTitle">
+<div class="fleetBar">
+<button id="fleetBack" title="Alt+← หรือ Esc">← กลับ</button>
+<h2 id="fleetTitle">ภาพรวมหลายเครื่อง</h2>
+<span id="fleetCount"></span>
+<button id="fleetStop">หยุดทุกเครื่องเสริม</button>
+</div>
+<div id="fleetScroll">
+<div id="fleetCards"></div>
+<div class="fleetBar fleetTargets"><h3>โปรไฟล์ที่บันทึกไว้</h3><input id="fleetSearch" type="search" placeholder="ค้นหาชื่อเครื่องหรือผู้ใช้" aria-label="ค้นหาโปรไฟล์" autocomplete="off"></div>
+<div id="fleetList"></div>
+<p id="fleetMessage" role="status"></p>
+</div>
+<div class="fleetFoot">เครื่องเสริมอ่านค่าทุก 5 วินาที · พื้นที่และบริการทุก 30 วินาที · เมื่อออกจากหน้านี้จะหยุดเครื่องเสริมทั้งหมด</div>
+</dialog>
+<dialog id="watchDialog" aria-labelledby="watchTitle"><form id="watchForm">
+<h2 id="watchTitle">ติดตามผ่าน SSH</h2>
+<p id="watchAddress"></p>
+<div class="fingerprint"><strong>SSH Host Key</strong><code id="watchPin"></code></div>
+<label>การยืนยันตัวตน<select id="watchMethod"><option value="key">SSH Private Key</option><option value="password">รหัสผ่านบัญชี SSH</option></select></label>
+<label id="watchPasswordRow" hidden>รหัสผ่าน SSH<input id="watchPassword" type="password" autocomplete="off"></label>
+<p>ใช้ SSH หนึ่งการเชื่อมต่อเพื่ออ่านข้อมูล Linux เท่านั้น ไม่จำรหัสผ่านหรือตำแหน่งกุญแจในหน้านี้</p>
+<footer><button type="button" id="watchBack">← กลับ</button><button class="primary" id="watchConnect">เลือกกุญแจและเชื่อมต่อ</button></footer>
+</form></dialog>
 <dialog id="dialog" aria-labelledby="dialogTitle"><form id="connect">
 <h2 id="dialogTitle">เพิ่มเซิร์ฟเวอร์</h2>
 <p>เลือกวิธียืนยันตัวตนและโหมดเริ่มต้น</p>
@@ -231,5 +257,6 @@
 <script src="vendor/codemirror/php.js"></script>
 <script src="vendor/diff.min.js"></script>
 <script src="editor.js"></script>
+<script src="fleet.js"></script>
 <script src="app.js"></script>
 </body></html>

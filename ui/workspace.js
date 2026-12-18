@@ -164,6 +164,7 @@ function wireWorkspace(){
   }
   wireNavigation();
   wireEditor();
+  wireFleet();
   wireHosting();
   async function createUser(value=''){
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});

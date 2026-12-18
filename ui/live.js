@@ -1,15 +1,18 @@
 'use strict';
+let mainReadError='';
 let running=false, showProcesses=false, generation=0, timer, pending=false;
 let historyPoints=[], processes=null;
 
 function setMode(){
+  updateFleetMain();
   $('mode').textContent=!current?'ข้อมูลตัวอย่าง':data.TerminalOnly?'SSH · Terminal':running?'สด · SSH':'พักการอัปเดต';
   $('mode').classList.toggle('online',running);
   $('pause').textContent=running?'พัก':'เริ่ม';
   $('telemetry').hidden=!!data.TerminalOnly;
   $('pause').hidden=$('process').hidden=!current||!!data.TerminalOnly;
 }
-function stopLoop(){
+function stopLoop(message=''){
+  mainReadError=message;
   generation++;
   clearTimeout(timer);
   running=false;
@@ -37,7 +40,7 @@ async function poll(id,force=false){
   pending=true;
   const start=performance.now();
   try{
-    const v=await api.Tick(showProcesses && !$('dashboard').hidden,force);
+    const v=await api.Tick(showProcesses && !$('dashboard').hidden && !$('fleetDialog').open,force);
     if(id!==generation)return;
     for(const field of ['CPU','Uptime','Memory','MemoryUsed','Swap','SwapUsed','Load']){
       if(v[field]!=null)data[field]=v[field];
@@ -56,8 +59,8 @@ async function poll(id,force=false){
     readings();drawTelemetry();
   }catch(err){
     if(id!==generation)return;
-    stopLoop();
-    notify('แสดงข้อมูลครั้งล่าสุด · '+String(err.message||err));
+    stopLoop(String(err.message||err));
+    notify('แสดงข้อมูลครั้งล่าสุด · '+mainReadError);
   }finally{
     pending=false;
     if(running&&id===generation){
@@ -78,12 +81,12 @@ function demoTelemetry(){
   data.Receive=351232;data.Transmit=128000;data.Load=['0.52','0.38','0.41'];data.Swap=2097152;data.SwapUsed=65536;
   drawTelemetry();
 }
+function rate(n){
+  if(n==null)return '—';
+  const i=Math.min(3,Math.floor(Math.log2(Math.max(n,1))/10));
+  return (n/1024**i).toFixed(1)+' '+['B','KiB','MiB','GiB'][i]+'/s';
+}
 function drawTelemetry(){
-  function rate(n){
-    if(n==null)return '—';
-    const i=Math.min(3,Math.floor(Math.log2(Math.max(n,1))/10));
-    return (n/1024**i).toFixed(1)+' '+['B','KiB','MiB','GiB'][i]+'/s';
-  }
   $('rx').textContent=rate(data.Receive);
   $('tx').textContent=rate(data.Transmit);
   $('swap').textContent=data.Swap==null?'—':data.Swap?usage(data.SwapUsed,data.Swap):'ไม่ได้เปิดใช้';

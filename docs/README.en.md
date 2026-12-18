@@ -1,6 +1,6 @@
-# BluPanel Desktop 0.8.0
+# BluPanel Desktop 0.9.0
 
-A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one Linux server over SSH. No remote agent, PHP or web panel installation is required.
+A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
 [Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [Sample user directory](users.png) · [Sample overview](overview.png)
 
@@ -19,6 +19,16 @@ Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+L
 3. Select an OpenSSH or PEM private key. The file chooser opens in the folder of the last selected key, or `~/.ssh`, and shows hidden files. Click **เชื่อมต่อ**. For encrypted keys first unlock the matching identity locally with ssh-add. The desktop uses SSH_AUTH_SOCK on Linux or OpenSSH Authentication Agent on Windows. Encrypted PEM files without an embedded public key need a matching .pub file. There is no key passphrase field. If the host accepts SSH password authentication, choose **รหัสผ่านบัญชี SSH** to use it instead. Authentication material stays in memory for new connections to this server until switching hosts, disconnecting or closing the app.
 4. Select **เปิด Terminal โดยตรง** for a shell without the dashboard. The profile remembers the startup mode and authentication method. Enter the SSH account password each time you sign in with a password. With profile and key location recall enabled, click a saved server to connect. Select **•••** to change files, opt out of key location recall or remove the profile. Removing a profile leaves the key file intact.
 5. On first launch the app imports existing WebView profiles. It stores profile metadata and customer tags in BluPanelDesktop/profiles.json and key paths under key-paths in the OS user configuration directory. These are plain text. The app does not copy private key contents or persist passwords. Saving a password profile removes the previously saved key path for that profile. Select a file again if the path was never saved or moved.
+
+## Multi-server dashboard
+
+[Four-server example](fleet.png)
+
+1. Open **ภาพรวมหลายเครื่อง** in the sidebar. The overview reuses the main dashboard’s current or paused readings. Demo and direct Terminal sessions start with just the saved profiles. A paused dashboard stays paused.
+2. Search for a previously verified profile and click **ติดตาม**. Choose a private key each time or enter the SSH account password. This view neither reads nor changes saved key paths and never saves passwords to disk.
+3. Monitor up to three additional servers, for a total of four with a main dashboard. Each additional server uses one read-only SSH monitoring connection. Opening the overview alone starts no additional connections. Watches do not open Terminal or SFTP sessions or request process lists.
+4. Each watch waits five seconds after its previous result to sample CPU, RAM, disk I/O and network rates. Root filesystem usage and systemd services refresh about every 30 seconds. CPU and rates require two samples. A dash indicates missing data. Hover over the failed service count for names.
+5. On failure the card retains the last readings, timestamp and error. Click **ลองอีกครั้ง** to reconnect. Stop one watch with **หยุด** or all with **หยุดทุกเครื่องเสริม**. Back, Esc or Alt+Left closes the additional connections and returns to the main workspace with its tabs intact.
 
 ## Hosting
 
@@ -68,7 +78,7 @@ Saving requires SFTP write access to the file and its parent directory, plus `po
 
 Select **Terminal** from the dashboard or open directly to bypass Linux reporting. The remote server must allow a PTY. Use **+ Shell** to add tabs and **ขยาย** for a larger view. Try `top` and press `q` to quit. Ctrl+Shift+C and Ctrl+Shift+V copy and paste. Multiline pastes require confirmation.
 
-Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. The app manages one server at a time. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Direct PPK support, keyboard-interactive/MFA, port forwarding, Serial and Telnet are unavailable.
+Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Direct PPK support, keyboard-interactive/MFA, port forwarding, Serial and Telnet are unavailable.
 
 ### Colors, shell history and editing
 

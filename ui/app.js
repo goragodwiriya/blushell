@@ -115,6 +115,8 @@ function readings(){
     group.append(element('dt',key),element('dd',value));
     $('info').append(group);
   }
+  mainReadingTime=current?new Date():null;
+  updateFleetMain();
   $('stamp').textContent=current?'อ่านล่าสุด '+new Date().toLocaleTimeString('th-TH'):'ยังไม่ได้เชื่อมต่อเครื่องจริง';
 }
 function showTrust(saved){

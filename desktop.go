@@ -23,6 +23,7 @@ type Desktop struct {
 	files    fileSession
 	backups  []editBackup
 	live     *monitor
+	fleet    watchGroup
 }
 
 func (d *Desktop) Inspect(t Target) (string, error) {
@@ -159,6 +160,7 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 }
 
 func (d *Desktop) reset() {
+	d.StopWatches()
 	d.stop()
 	d.shells.closeAll()
 	d.files.close()

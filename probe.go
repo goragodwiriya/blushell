@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -56,15 +57,22 @@ type transport struct {
 
 // Discovery always stops at the server key, before user authentication.
 func handshake(p Profile, auth ssh.AuthMethod) (*transport, string, error) {
+	return handshakeContext(context.Background(), p, auth)
+}
+
+func handshakeContext(ctx context.Context, p Profile, auth ssh.AuthMethod) (*transport, string, error) {
 	t := p.Target
 	if !t.valid() {
 		return nil, "", errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
 	}
 	addr := net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
-	conn, err := net.DialTimeout("tcp", addr, 6*time.Second)
+	dialer := net.Dialer{Timeout: 6 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, "", errors.New("ติดต่อ SSH ไม่ได้ ตรวจสอบที่อยู่ พอร์ต และเครือข่าย")
 	}
+	stopCancel := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stopCancel()
 	conn.SetDeadline(time.Now().Add(15 * time.Second))
 	var seen string
 	config := &ssh.ClientConfig{User: t.User, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {

@@ -107,6 +107,80 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.match(await page.$eval('#writePlot',n=>n.getAttribute('d')),/^M/);
   assert.equal(await page.$eval('#dialog',n=>n.open),false);
   assert.equal(await page.evaluate(()=>window.proc),undefined);
+  // Multiple independently timed watches must leave the current workspace intact.
+  await page.evaluate(()=>{
+    const profilesForTest=['db.example.org','cache.example.org','mail.example.org','edge.example.org'];
+    for(const Host of profilesForTest)profiles.push({Target:{Host,Port:22,User:'ops'},Fingerprint:'test-pin',passwordLogin:Host.startsWith('db.')});
+    window.watchIDs=new Set();
+    window.watchPolls={};
+    window.watchStarts=0;
+    api.StartWatch=async(id,p,password)=>{
+      if(p.Fingerprint!=='test-pin'||password!==(p.passwordLogin?'watch-test':''))throw Error('wrong credentials');
+      window.watchStarts++;
+      if(window.cancelKey)return false;
+      window.watchIDs.add(id);
+      return true;
+    };
+    api.WatchTick=async id=>{
+      window.watchPolls[id]=(window.watchPolls[id]||0)+1;
+      if(window.delayWatch)return new Promise(resolve=>window.delayedWatch=resolve);
+      if(window.dropWatch){window.watchIDs.delete(id);throw Error('lost SSH');}
+      const first=window.watchPolls[id]===1;
+      return {CPU:first?null:44,Memory:100,MemoryUsed:60,Disk:first?100:0,DiskUsed:first?70:0,
+        DiskIO:first?null:{Read:1024,Write:1048576},Receive:1024,Transmit:2048,
+        Systemd:first,Services:first?[{Name:'mail.service',State:'failed'}]:null};
+    };
+    api.StopWatch=async id=>window.watchIDs.delete(id);
+    api.StopWatches=async()=>window.watchIDs.clear();
+  });
+  const selectWatch=async n=>page.click('#fleetList .watchTarget:nth-child('+n+') button');
+  await page.click('#openFleet');
+  assert.equal(await page.evaluate(()=>window.watchStarts),0);
+  assert.equal(await page.evaluate(()=>document.querySelector('#fleetList button').disabled),true);
+  await page.type('#fleetSearch','db.example');
+  await selectWatch(1);
+  await page.type('#watchPassword','watch-test');
+  await navKey('ArrowLeft');
+  assert.equal(await page.evaluate(()=>document.querySelector('#watchPassword').value),'');
+  await selectWatch(1);
+  await page.type('#watchPassword','watch-test');
+  await page.click('#watchConnect');
+  await page.waitForSelector('#fleetCards .watchCard:nth-child(2).live');
+  await page.evaluate(()=>{document.querySelector('#fleetSearch').value='';renderWatchList();window.delayWatch=true;});
+  await selectWatch(3);
+  await page.click('#watchConnect');
+  await page.waitForFunction(()=>!!window.delayedWatch);
+  await page.evaluate(()=>window.delayWatch=false);
+  await selectWatch(4);
+  await page.click('#watchConnect');
+  await page.waitForFunction(()=>document.querySelectorAll('#fleetCards .live').length===3);
+  assert.equal(await page.evaluate(()=>document.querySelector('#fleetList .watchTarget:last-child button').disabled),true);
+  await page.waitForFunction(()=>window.watchPolls[1]===2);
+  assert.match(await page.evaluate(()=>document.querySelector('#fleetCards .watchCard:nth-child(2)').textContent),/70.0%.*1.0 KiB.*บริการขัดข้อง 1/);
+  assert.equal(await page.evaluate(()=>window.watchPolls[2]),1);
+  await page.click('#fleetCards .watchCard:nth-child(3) button');
+  await page.evaluate(()=>{window.delayedWatch({});window.dropWatch=true;});
+  await selectWatch(5);
+  await page.click('#watchConnect');
+  await page.waitForSelector('#fleetCards .failed');
+  assert.equal(await page.evaluate(()=>window.watchIDs.size),2);
+  await page.click('#fleetStop');
+  assert.equal(await page.evaluate(()=>window.watchIDs.size),0);
+  assert.equal(await page.evaluate(()=>document.querySelector('#fleetCards').childElementCount),1);
+  await page.evaluate(()=>{window.dropWatch=false;window.cancelKey=true;});
+  await selectWatch(3);
+  await page.click('#watchConnect');
+  await page.waitForFunction(()=>watches.size===0);
+  await page.evaluate(()=>window.cancelKey=false);
+  await selectWatch(3);
+  await page.click('#watchConnect');
+  await page.waitForFunction(()=>window.watchIDs.size===1);
+  await navKey('ArrowLeft');
+  await page.waitForFunction(()=>!document.querySelector('#fleetDialog').open);
+  assert.equal(await page.evaluate(()=>window.watchIDs.size),0);
+  assert.equal(await page.evaluate(()=>running&&activePage==='dashboard'&&current.Target.Host==='node.test'),true);
+  assert.equal(await page.evaluate(()=>JSON.stringify([sessionStorage,localStorage]).includes('watch-test')),false);
+  await page.evaluate(()=>{profiles=profiles.slice(0,1);sidebar();});
   await page.click('#process');
   await page.waitForFunction(()=>document.querySelector('#dashboard tbody').textContent.includes('test-job'));
   await page.type('#query','test-job');
@@ -396,6 +470,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('Back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('Multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
