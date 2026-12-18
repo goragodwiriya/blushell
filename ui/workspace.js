@@ -25,6 +25,7 @@ function page(section,record=true){
 }
 function clearWorkspace(){
   resetNavigation();
+  clearEditor();
   $('admin').onchange=null;
   $('options').replaceChildren();
   $('value').value='';
@@ -162,6 +163,7 @@ function wireWorkspace(){
     $('toolGrid').append(card);
   }
   wireNavigation();
+  wireEditor();
   wireHosting();
   async function createUser(value=''){
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});
@@ -223,6 +225,7 @@ function renderFolder(folder){
     const size=entry.Directory?'—':entry.Size.toLocaleString()+' B';
     const controls=element('td');
     controls.append(linkButton('จัดการ',()=>fileActions(entry,file)));
+    if(entry.Regular)controls.append(linkButton('แก้ไข',()=>openEditor(file)));
     tr.append(cell,element('td',size),element('td',entry.Mode),element('td',new Date(entry.Modified*1000).toLocaleString('th-TH')),controls);
     $('fileRows').append(tr);
   }
@@ -239,6 +242,7 @@ function fileActions(entry,file){
   const actions=[];
   if(entry.Regular){
     actions.push(['ดูข้อความ',back=>showText(file,back)],['แก้ไขด้วย vi',back=>action('แก้ไขไฟล์','edit',file,null,back)],
+      ['แก้ไขในหน้าต่าง',back=>openEditor(file,back)],
       ['ดาวน์โหลด',()=>run(async()=>{if(await api.Download(file))notify('ดาวน์โหลดแล้ว · '+entry.Name);})]);
   }
   actions.push(['เปลี่ยนชื่อ',back=>changeFile('rename',file,'เปลี่ยนชื่อ','ชื่อใหม่',entry.Name,back)]);

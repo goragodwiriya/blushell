@@ -8,6 +8,8 @@
 <link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="workspace.css">
+<link rel="stylesheet" href="vendor/codemirror/codemirror.css">
+<link rel="stylesheet" href="editor.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -26,7 +28,7 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.7.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.8.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -102,7 +104,7 @@
 <section id="filePage" hidden>
 <div class="fileBar"><button id="homeDir">Home</button><button id="upDir" aria-label="โฟลเดอร์แม่">↑</button>
 <input id="location" aria-label="พาธบนเซิร์ฟเวอร์" placeholder="/home"><button id="goDir">ไป</button>
-<button id="mkdir">+ โฟลเดอร์</button><button class="primary" id="upload">อัปโหลด</button></div>
+<button id="configs">ไฟล์ตั้งค่า</button><button id="mkdir">+ โฟลเดอร์</button><button class="primary" id="upload">อัปโหลด</button></div>
 <div class="panel fileTable"><table><thead><tr><th>ชื่อไฟล์</th><th>ขนาด</th><th>สิทธิ์</th><th>แก้ไขล่าสุด</th><th>จัดการ</th></tr></thead><tbody id="fileRows"></tbody></table></div>
 <div class="foot"><span id="fileStatus"></span><span>อัปโหลดและดาวน์โหลดเป็นไฟล์ใหม่เท่านั้น</span></div>
 </section>
@@ -176,6 +178,28 @@
 <div class="error" id="error" role="alert"></div>
 <footer><button type="button" id="remove" hidden>ลบจากรายการ</button><button type="button" id="cancel">ยกเลิก</button><button type="submit" id="next" class="primary">ตรวจสอบ SSH</button></footer>
 </form></dialog>
+<dialog id="editorDialog" aria-labelledby="editPath">
+<div class="editHeading">
+<button id="editBack" title="Alt+← หรือ Esc">← กลับ</button>
+<div><strong id="editPath" dir="ltr"></strong><small id="editHost"></small></div>
+<span id="editState"></span>
+<button id="editCheck" hidden></button>
+<button class="primary" id="editReview" title="Ctrl+S">ตรวจส่วนต่าง</button>
+<button class="primary" id="editSave" hidden>ยืนยันบันทึก</button>
+</div>
+<div id="editTools">
+<input id="editQuery" type="search" aria-label="ค้นหาข้อความ" placeholder="ค้นหาในไฟล์  Ctrl+F" autocomplete="off">
+<button id="editPrev" aria-label="ค้นหาก่อนหน้า">↑</button><button id="editNext" aria-label="ค้นหาถัดไป">↓</button>
+<button id="editUndo" title="Ctrl+Z">เลิกทำ</button><button id="editRedo" title="Ctrl+Y">ทำซ้ำ</button>
+<button id="editReload">อ่านใหม่</button>
+<select id="editHistory" aria-label="สำเนาก่อนบันทึก"></select>
+<button id="editRestore">ดูสำเนา</button>
+</div>
+<div id="editSummary" hidden></div>
+<div id="editSource"></div>
+<div id="editDiff" tabindex="0" hidden></div>
+<div id="editInfo"><span id="editPosition"></span><span id="editFormat"></span><span id="editNotice" role="status"></span></div>
+</dialog>
 <dialog id="actionDialog"><form id="actionForm">
 <h2 id="actionTitle"></h2><p id="actionHost"></p><div id="options"></div>
 <label id="valueRow" hidden><span id="valueLabel"></span><input id="value" autocomplete="off"></label>
@@ -192,5 +216,20 @@
 <script src="accounts.js"></script>
 <script src="hosting.js"></script>
 <script src="navigation.js"></script>
+<script src="vendor/codemirror/codemirror.js"></script>
+<script src="vendor/codemirror/searchcursor.js"></script>
+<script src="vendor/codemirror/nginx.js"></script>
+<script src="vendor/codemirror/properties.js"></script>
+<script src="vendor/codemirror/shell.js"></script>
+<script src="vendor/codemirror/javascript.js"></script>
+<script src="vendor/codemirror/yaml.js"></script>
+<script src="vendor/codemirror/xml.js"></script>
+<script src="vendor/codemirror/css.js"></script>
+<script src="vendor/codemirror/htmlmixed.js"></script>
+<script src="vendor/codemirror/python.js"></script>
+<script src="vendor/codemirror/clike.js"></script>
+<script src="vendor/codemirror/php.js"></script>
+<script src="vendor/diff.min.js"></script>
+<script src="editor.js"></script>
 <script src="app.js"></script>
 </body></html>

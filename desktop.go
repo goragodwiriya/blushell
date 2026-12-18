@@ -21,6 +21,7 @@ type Desktop struct {
 	auth     ssh.AuthMethod
 	shells   terminals
 	files    fileSession
+	backups  []editBackup
 	live     *monitor
 }
 
@@ -161,6 +162,7 @@ func (d *Desktop) reset() {
 	d.stop()
 	d.shells.closeAll()
 	d.files.close()
+	d.backups = nil
 	d.auth = nil
 	d.profile = Profile{}
 	d.path = ""

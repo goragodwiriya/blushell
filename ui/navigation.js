@@ -109,7 +109,7 @@ function wireNavigation(){
     if(!event.altKey||event.ctrlKey||event.shiftKey||event.metaKey||!['ArrowLeft','ArrowRight'].includes(event.key))return;
     const forward=event.key==='ArrowRight';
     if(document.querySelector('dialog[open]')){
-      const button=$('taskDialog').open?$('taskBack'):$('actionDialog').open?$('actionBack'):null;
+      const button=$('taskDialog').open?$('taskBack'):$('actionDialog').open?$('actionBack'):$('editorDialog').open?$('editBack'):null;
       if(!forward&&button&&!button.hidden){event.preventDefault();button.click();}
       return;
     }

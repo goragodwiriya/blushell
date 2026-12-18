@@ -134,6 +134,12 @@ function resourceActions(row,values){
   }
   if(current&&values.engine)items.push(['เปิดโฟลเดอร์เว็บ Static / PHP',()=>openFiles('/var/www/blu-'+values.domain+'/public')]);
   if(current&&values.engine)items.push(['ไฟล์ตั้งค่า',back=>showText('/etc/'+values.engine+'/sites-available/blu-'+values.domain+'.conf',back)]);
+  if(current&&['nginx','apache2'].includes(values.engine)&&/^[a-z0-9.-]+$/i.test(values.domain)){
+    items.push(['แก้ไขไฟล์ตั้งค่า',back=>openEditor('/etc/'+values.engine+'/sites-available/blu-'+values.domain+'.conf',back)]);
+  }
+  if(current&&category==='runtime'&&/^[0-9]+[.][0-9]+$/.test(values.version)){
+    items.push(['แก้ไข php.ini ของ FPM',back=>openEditor('/etc/php/'+values.version+'/fpm/php.ini',back)]);
+  }
   if(current&&category==='backup')items.push(['เปิดด้วย SFTP',()=>openFiles('blu-backups/'+row[0])]);
   if(items.length)choices(String(row[0]),items);
 }

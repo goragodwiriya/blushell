@@ -21,6 +21,15 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Hosting:async group=>{window.inventoryReads=(window.inventoryReads||0)+1;return {Source:'NO_PANEL',Rows:[['app.example.org','nginx',null,'enabled',null,'Desktop']]};},
     Tools:async()=>{window.probes=(window.probes||0)+1;return {space:true,versions:true};},
     Preview:async(action,target,admin)=>(admin?'sudo -- ':'')+(action==='space'?'df -hT':action+' '+target),
+    OpenEditor:async path=>{if(path.includes('apache2.conf'))throw Error('missing');return window.remoteDoc||{Path:path,Text:'\uFEFFworker_connections 1024; # <b>test</b>\r\n',Revision:'r0',Mode:'-rw-r-----',Versions:[]};},
+    SaveEditor:async(path,revision,text)=>{
+      const prev=await window.go.main.Desktop.OpenEditor(path);
+      if(window.conflict||revision!==prev.Revision)throw Error('conflict');
+      window.saves=[...(window.saves||[]),text];
+      window.backup=prev.Text;
+      return window.remoteDoc={...prev,Text:text,Revision:'r'+window.saves.length,Versions:[{ID:'prev',Saved:1,Bytes:20}]};
+    },
+    EditorVersion:async()=>window.backup,
     Files:async dir=>{
       if(dir==='/missing')throw Error('missing directory');
       return {Path:dir||'/home/user',Entries:[
@@ -265,8 +274,76 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#fileRows tr:first-child td:last-child button');
   await page.click('#options button:nth-child(2)');
   await page.click('#actionBack');
-  assert.equal(await page.$eval('#options',n=>n.childElementCount),6);
+  assert.equal(await page.$eval('#options',n=>n.childElementCount),7);
   await page.click('#dismiss');
+  await page.click('#fileRows tr:first-child td:last-child button:nth-child(2)');
+  await page.waitForSelector('#editorDialog[open] .CodeMirror');
+  assert.equal(await page.$eval('#editReview',n=>n.disabled),true);
+  await page.keyboard.type('extra');
+  await page.click('#editUndo');
+  assert.equal(await page.$eval('#editReview',n=>n.disabled),true);
+  await page.click('#editRedo');
+  await page.click('#editBack');
+  await page.click('#dismiss');
+  assert.match(await page.evaluate(()=>editing.cm.getValue()),/^extra/);
+  await page.click('#editBack');
+  await page.click('#apply');
+  assert.equal(await page.evaluate(()=>editing),null);
+  await page.click('#configs');
+  await page.click('#options button:nth-child(3)');
+  await page.waitForFunction(()=>document.getElementById('explain').textContent.includes('missing'));
+  await page.click('#actionBack');
+  await page.click('#options button');
+  await page.waitForSelector('#editorDialog[open]');
+  assert.equal(await page.$eval('#editPath',n=>n.textContent),'/etc/nginx/nginx.conf');
+  assert.equal(await page.evaluate(()=>editing.cm.getOption('mode')),'nginx');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('f');
+  await page.keyboard.up('Control');
+  await page.keyboard.type('1024');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>editing.cm.getSelection()),'1024');
+  await page.evaluate(()=>editing.cm.focus());
+  await page.keyboard.type('2048');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('s');
+  await page.keyboard.up('Control');
+  await page.waitForSelector('#editDiff .added');
+  assert.match(await page.$eval('#editDiff .added',n=>n.textContent),/2048/);
+  assert.equal(await page.$('#editDiff b'),null);
+  await navKey('ArrowLeft');
+  assert.match(await page.evaluate(()=>editing.cm.getValue()),/2048/);
+  await page.click('#editReview');
+  assert.equal(await page.evaluate(()=>window.saves),undefined);
+  await page.evaluate(()=>window.conflict=true);
+  await page.click('#editSave');
+  await page.waitForSelector('#editNotice.error');
+  assert.match(await page.evaluate(()=>editing.cm.getValue()),/2048/);
+  await page.click('#editBack');
+  await page.click('#editReload');
+  await page.click('#dismiss');
+  await page.evaluate(()=>window.conflict=false);
+  await page.click('#editReview');
+  await page.click('#editSave');
+  await page.waitForSelector('#editRestore:enabled');
+  assert.equal(await page.evaluate(()=>window.saves[0]),'\uFEFFworker_connections 2048; # <b>test</b>\r\n');
+  await page.click('#editRestore');
+  await page.waitForSelector('#editDiff .added');
+  assert.equal(await page.evaluate(()=>window.saves.length),1);
+  await page.click('#editSave');
+  await page.waitForSelector('#editCheck:enabled');
+  assert.equal(await page.evaluate(()=>window.saves[1]),'\uFEFFworker_connections 1024; # <b>test</b>\r\n');
+  await page.click('#editCheck');
+  await page.waitForSelector('#actionDialog[open]');
+  assert.match(await page.$eval('#preview',n=>n.textContent),/nginx/);
+  await page.click('#actionBack');
+  await page.waitForSelector('#editorDialog[open]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#actionDialog[open]');
+  await page.click('#dismiss');
+  assert.equal(await page.$eval('#location',el=>el.value),'/home/user/folder');
+  assert.equal(await page.$eval('#editSource',el=>el.childElementCount),0);
+
   await page.click('#termTab');
   assert.deepEqual(await page.evaluate(()=>window.opened),['space','']);
   await page.click('#disconnect');
@@ -319,6 +396,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('Back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('Back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

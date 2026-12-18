@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.7.0
+# BluPanel Desktop 0.8.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one Linux server over SSH. No remote agent, PHP or web panel installation is required.
 
@@ -45,10 +45,24 @@ Open **เครื่องมือ** even in the demo to preview commands. Wh
 | Tools → system and networking | CPU, RAM, disks, inodes, time, top, IP addresses, routes, traffic counters and UFW status |
 | Tools → services and schedules | Check failed services, follow the journal, list sessions, login history and timers, view or edit Cron, list available apt/dnf updates |
 | Tools → web, databases and containers | Find runtimes including PHP, Node.js, Python, Go, Java, .NET, Ruby and Rust, check Nginx/Apache and certificates, open MariaDB/psql, list Docker/Podman containers |
-| SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
+| SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
 Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Each SFTP operation has a two-minute deadline and can delay dashboard sampling.
+
+## File and configuration editor
+
+[Editor](editor.png) · [Change review](editor-diff.png)
+
+1. In **ไฟล์ SFTP**, select **แก้ไข** beside a file or use **ไฟล์ตั้งค่า** to open common Debian/Ubuntu paths for Nginx, Apache, PHP, SSH, BIND and databases. Some shortcuts open folders to let you choose a version or site. Hosting also links to Desktop-managed virtual hosts and the selected PHP-FPM version’s `php.ini`.
+2. Use Ctrl+F and Enter or Shift+Enter to search, Ctrl+Z to undo and Ctrl+Y to redo. The editor shows line numbers and highlights supported file types. **Ctrl+S** opens a review. Check the host, path and changes before clicking **ยืนยันบันทึก**. Esc or Alt+Left returns to the draft. Leaving the editor with changes requires confirmation.
+3. If the source changed since opening, the editor stops the save and keeps your draft open. Copy any edits you need before clicking **อ่านใหม่** to reload. After a connection error during save, reread the file to check whether the rename took effect.
+4. To restore, open the same path, choose a version, click **ดูสำเนา**, review and confirm. The app keeps the ten latest pre-save texts across all files in memory. Switching connections, disconnecting or quitting clears them. Keep independent backups of important files.
+5. For recognized paths, use the Nginx, Apache, SSH, BIND or PHP-FPM check button after saving. Review and confirm the command in Terminal. Checks cover the configuration the service reads from disk, which can exclude disabled sites. Reload services separately.
+
+The editor accepts regular UTF-8 files up to 512 KiB without NULs, symlinks or special mode bits. It preserves the UTF-8 BOM and consistent LF or CRLF endings. The 256 KiB preview and vi remain separate options.
+
+Saving requires SFTP write access to the file and its parent directory, plus `posix-rename@openssh.com`. The app checks the staged content, owner, group and mode and rechecks the original before replacement. Other writers are not locked out. Avoid simultaneous edits and directories writable by untrusted users. Replacement changes the inode and does not preserve hard links, ACLs or extended attributes. An interrupted connection may leave a temporary `.blu-edit-*` folder on the server.
 
 ## Using the SSH terminal
 
@@ -112,4 +126,4 @@ node tests/ui.cjs
 
 The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. Customer tests use sqlite3 with a temporary fixture. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
 
-Tests exercise PTY startup and resize, a disk usage command, temporary SFTP transfers and file operations, password login against a disposable SSH fixture and UI confirmation without modifying real users or services. The app bundles xterm.js 6.0.0 and addon-fit 0.11.0 with licenses in `ui/vendor/`.
+Tests exercise PTY startup and resize, a disk usage command, temporary SFTP transfers and file operations, password login against a disposable SSH fixture and UI confirmation without modifying real users or services. The app bundles CodeMirror 5.65.20, jsdiff 8.0.4, xterm.js 6.0.0 and addon-fit 0.11.0 with licenses in `ui/vendor/`.
