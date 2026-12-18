@@ -3,6 +3,7 @@ module blupaneldesktop
 go 1.26.0
 
 require (
+	github.com/Microsoft/go-winio v0.6.2
 	github.com/wailsapp/wails/v2 v2.17.1
 	golang.org/x/crypto v0.61.0
 )

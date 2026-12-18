@@ -48,8 +48,13 @@ func (t Target) valid() bool {
 	return (hostname.MatchString(t.Host) || net.ParseIP(t.Host) != nil) && username.MatchString(t.User) && t.Port > 0 && t.Port <= 65535
 }
 
+type transport struct {
+	*ssh.Client
+	netConn net.Conn
+}
+
 // Discovery always stops at the server key, before user authentication.
-func handshake(p Profile, key ssh.Signer) (*ssh.Client, string, error) {
+func handshake(p Profile, key ssh.Signer) (*transport, string, error) {
 	t := p.Target
 	if !t.valid() {
 		return nil, "", errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
@@ -74,6 +79,9 @@ func handshake(p Profile, key ssh.Signer) (*ssh.Client, string, error) {
 	c, ch, requests, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
 		conn.Close()
+		if errors.Is(err, locked) {
+			return nil, "", locked
+		}
 		if seen == "" {
 			return nil, "", errors.New("เจรจา SSH ไม่สำเร็จ ตรวจสอบพอร์ตและการรองรับ SSH")
 		}
@@ -85,19 +93,35 @@ func handshake(p Profile, key ssh.Signer) (*ssh.Client, string, error) {
 		}
 		return nil, "", errors.New("เข้าสู่ระบบ SSH ไม่สำเร็จ ตรวจสอบชื่อผู้ใช้และกุญแจ")
 	}
-	return ssh.NewClient(c, ch, requests), seen, nil
+	return &transport{ssh.NewClient(c, ch, requests), conn}, seen, nil
 }
 
-func readServer(p Profile, key ssh.Signer) (Snapshot, error) {
+func readServer(p Profile, key ssh.Signer) (Snapshot, *transport, error) {
 	var empty Snapshot
 	if key == nil || p.Fingerprint == "" {
-		return empty, errors.New("กรุณาเชื่อมต่อก่อน")
+		return empty, nil, errors.New("กรุณาเชื่อมต่อก่อน")
 	}
 	c, _, err := handshake(p, key)
 	if err != nil {
-		return empty, err
+		return empty, nil, err
 	}
-	defer c.Close()
+	v, err := snapshot(c)
+	if err != nil {
+		c.Close()
+		return empty, nil, err
+	}
+	return v, c, nil
+}
+func snapshot(c *transport) (Snapshot, error) {
+	data, err := runScript(c, script, 512*1024)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return parse(data)
+}
+
+func runScript(c *transport, program string, limit int64) ([]byte, error) {
+	var empty []byte
 	s, err := c.NewSession()
 	if err != nil {
 		return empty, errors.New("เปิด SSH session ไม่สำเร็จ")
@@ -107,16 +131,16 @@ func readServer(p Profile, key ssh.Signer) (Snapshot, error) {
 	if err != nil {
 		return empty, err
 	}
-	s.Stdin = strings.NewReader(script)
+	s.Stdin = strings.NewReader(program)
 	if err = s.Start("sh -s"); err != nil {
 		return empty, errors.New("เซิร์ฟเวอร์ไม่อนุญาตให้เรียก sh")
 	}
-	const limit = 512 * 1024
+
 	data, err := io.ReadAll(io.LimitReader(out, limit+1))
-	if err != nil || len(data) > limit || s.Wait() != nil {
+	if err != nil || int64(len(data)) > limit || s.Wait() != nil {
 		return empty, invalid
 	}
-	return parse(data)
+	return data, nil
 }
 
 func parse(data []byte) (Snapshot, error) {

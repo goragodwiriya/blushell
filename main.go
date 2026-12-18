@@ -18,6 +18,7 @@ func main() {
 		Title: "BluPanel Desktop", Width: 1220, Height: 820, MinWidth: 920, MinHeight: 680,
 		AssetServer: &assetserver.Options{Assets: assets},
 		OnStartup:   func(ctx context.Context) { app.ctx = ctx },
+		OnShutdown:  func(context.Context) { app.Disconnect() },
 		Bind:        []interface{}{app},
 	})
 	if err != nil {

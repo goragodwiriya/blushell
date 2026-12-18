@@ -11,16 +11,26 @@ const sample = {
 let current=null, data=sample, filter='all', draft=null, busy=false, picked=false;
 const storage='blu-ssh-profiles-v1';
 let profiles=[];
-try {
-  const stored=JSON.parse(localStorage.getItem(storage));
-  if(Array.isArray(stored)) profiles=stored.filter(p=>p?.Target?.Host && p.Fingerprint);
-} catch { notify('ไม่สามารถอ่านรายการเครื่องที่บันทึกไว้'); }
+async function loadProfiles(){
+  if(!api)return;
+  try{
+    let legacy=[];
+    try{
+      const stored=JSON.parse(localStorage.getItem(storage));
+      if(Array.isArray(stored))legacy=stored.filter(p=>p?.Target?.Host&&p.Fingerprint)
+        .map(p=>({...p,rememberKey:p.rememberKey!==false}));
+    }catch{}
+    profiles=await api.Profiles(legacy)||[];
+    sidebar();
+    if(legacy.length)localStorage.removeItem(storage);
+  }catch{notify('ไม่สามารถโหลดโปรไฟล์ที่บันทึกไว้');}
+}
 function notify(message=''){
   $('notice').textContent=message;
   $('notice').hidden=!message;
 }
-function save(){
-  try { localStorage.setItem(storage,JSON.stringify(profiles)); }
+async function save(){
+  try { await api.SaveProfiles(profiles); }
   catch { notify('บันทึกรายการเครื่องในอุปกรณ์นี้ไม่ได้'); }
 }
 function element(tag,text,cls){
@@ -37,15 +47,20 @@ function sidebar(){
     b.removeAttribute('id');
     b.classList.toggle('selected',current===p);
     b.querySelector('span').replaceChildren(p.Target.Host,element('small',p.Target.User+' · '+p.Target.Port));
-    b.onclick=()=>openForm(p);
-    $('servers').append(b);
+    b.onclick=()=>openForm(p,true);
+    const menu=element('button','•••','more');
+    menu.setAttribute('aria-label','จัดการ '+address(p.Target));menu.title='เปลี่ยนกุญแจหรือลบโปรไฟล์';
+    menu.onclick=()=>openForm(p);
+    const group=element('div',null,'profile');
+    group.append(b,menu);$('servers').append(group);
   }
   $('demo').classList.toggle('selected',!current);
 }
 function services(){
   const q=$('query').value.toLowerCase().trim();
-  const rows=document.querySelector('tbody');
+  const rows=document.querySelector('#dashboard tbody');
   rows.replaceChildren();
+  if(showProcesses)return processList(q,rows);
   for(const s of data.Services){
     const state=['active','failed'].includes(s.State)?s.State:'other';
     if((filter!=='all'&&filter!==state)||!s.Name.toLowerCase().includes(q))continue;
@@ -64,6 +79,15 @@ function render(reset=true){
   $('host').textContent=data.Hostname;
   $('sub').textContent=current?address(t):'ลองสำรวจหน้าจอ หรือเพิ่มเซิร์ฟเวอร์เพื่อดูข้อมูลจริง';
   $('disconnect').hidden=$('refresh').hidden=!current;
+  readings();
+  setMode();
+  $('count').textContent=data.Systemd?data.Services.length:'–';
+  if(reset){resetAccounts();filter='all';tab(false);}else services();
+  sidebar();
+}
+function usage(used,total){return (used/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' GiB';}
+function readings(){
+  const t=current?.Target;
   $('meters').replaceChildren();
   function meter(title,value,desc,color){
     const panel=element('div',null,'panel meter'),col=element('div'),ring=element('div',null,'ring');
@@ -74,7 +98,6 @@ function render(reset=true){
     $('meters').append(panel);
   }
   meter('CPU',data.CPU,(data.Cores||'–')+' vCPU · เฉลี่ย 1 วินาที','#3273ee');
-  const usage=(used,total)=>(used/1048576).toFixed(1)+' / '+(total/1048576).toFixed(1)+' GiB';
   meter('หน่วยความจำ',100*data.MemoryUsed/data.Memory,usage(data.MemoryUsed,data.Memory),'#11b4a1');
   meter('ดิสก์ /',100*data.DiskUsed/data.Disk,usage(data.DiskUsed,data.Disk),'#8b65ee');
   const mins=Math.floor(data.Uptime/60);
@@ -89,9 +112,6 @@ function render(reset=true){
     $('info').append(group);
   }
   $('stamp').textContent=current?'อ่านล่าสุด '+new Date().toLocaleTimeString('th-TH'):'ยังไม่ได้เชื่อมต่อเครื่องจริง';
-  $('count').textContent=data.Systemd?data.Services.length:'–';
-  if(reset){filter='all';$('query').value='';}
-  services();sidebar();
 }
 function showTrust(saved){
   $('target').disabled=true;
@@ -109,7 +129,7 @@ async function restoreKey(p){
     $('file').textContent=file+' · เปลี่ยนไฟล์';
   }
 }
-function openForm(p){
+function openForm(p,quick=false){
   if(busy)return;
   $('connect').reset();$('error').textContent='';$('file').textContent='เลือกไฟล์ Private Key';
   picked=false;draft=p||null;$('rememberKeyRow').hidden=false;
@@ -121,8 +141,18 @@ function openForm(p){
     $('address').value=p.Target.Host;$('user').value=p.Target.User;$('port').value=p.Target.Port;
     showTrust(true);
   }
-  $('dialog').showModal();
-  if(p)run(()=>restoreKey(p),true);
+  if(!p){$('dialog').showModal();return;}
+  run(async()=>{
+    try{
+      await restoreKey(p);
+      if(quick&&picked){
+        $('sub').textContent='กำลังเชื่อมต่อ '+address(p.Target);
+        try{await connect();}finally{
+          $('sub').textContent=current?address(current.Target):'ลองสำรวจหน้าจอ หรือเพิ่มเซิร์ฟเวอร์เพื่อดูข้อมูลจริง';
+        }
+      }else $('dialog').showModal();
+    }catch(err){$('dialog').showModal();throw err;}
+  },true);
 }
 function lock(value){
   busy=value;
@@ -158,42 +188,64 @@ $('connect').onsubmit=e=>{
       return;
     }
     if(!picked)throw Error('กรุณาเลือกไฟล์ Private Key');
-    const pass=$('pass').value;$('pass').value='';
-    const remember=$('remember').checked;
-    const rememberKey=remember && $('rememberKey').checked;
-    data=await api.Connect(draft,pass,rememberKey);
-    current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey};
-    if(remember){
-      profiles=profiles.filter(p=>address(p.Target)!==address(current.Target));
-      profiles.unshift(current);save();
-    }
-    $('dialog').close();render();
-    if(data.Warning)notify(data.Warning);
-    if(remember&&!rememberKey){
-      try {await api.ForgetKey(current);}catch(err){notify(String(err));}
-    }
+    await connect();
   },true);
 };
+async function connect(){
+  const remember=$('remember').checked,rememberKey=remember&&$('rememberKey').checked;
+  const snapshot=await api.Connect(draft,rememberKey);
+  stopLoop();
+  data=snapshot;
+  const match=profiles.find(p=>p.Fingerprint===draft.Fingerprint&&address(p.Target)===address(draft.Target));
+  current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey,customers:match?.customers||[]};
+  if(remember){
+    profiles=profiles.filter(p=>address(p.Target)!==address(current.Target));
+    profiles.unshift(current);
+    await save();
+    if(!rememberKey){
+      try{await api.ForgetKey(current);}catch(err){notify(String(err));}
+    }
+  }
+  if($('dialog').open)$('dialog').close();
+  draft=null;
+  render();startLoop(true);
+  if(data.Warning)notify(data.Warning);
+}
 $('remember').onchange=()=>{$('rememberKeyRow').hidden=!$('remember').checked;};
 $('choose').onclick=()=>run(async()=>{
   const file=await api.ChooseKey(draft);
   if(file){picked=true;$('file').textContent=file;}
 },true);
 $('dialog').oncancel=e=>{if(busy)e.preventDefault();};
-$('dialog').onclose=()=>{$('pass').value='';draft=null;};
+$('dialog').onclose=()=>{draft=null;};
 $('cancel').onclick=()=>$('dialog').close();
 $('add').onclick=()=>openForm();
-$('refresh').onclick=()=>run(async()=>{data=await api.Refresh();render(false);});
+$('pause').onclick=()=>run(async()=>{
+  if(running){stopLoop();await api.Pause();}
+  else startLoop();
+});
+$('refresh').onclick=()=>{
+  if(!$('accounts').hidden)return showAccounts();
+  if(running){clearTimeout(timer);poll(++generation,true);}
+  else run(async()=>{data=await api.Refresh();data.Receive=data.Transmit=null;processes=null;drawTelemetry();render(false);});
+};
+$('process').onclick=()=>tab(true);
+$('units').onclick=()=>tab(false);
 async function disconnect(){
+  stopLoop();
   await api?.Disconnect();
   current=null;data=sample;notify();render();
 }
 $('disconnect').onclick=$('demo').onclick=()=>run(disconnect);
 $('remove').onclick=()=>run(async()=>{
   await api.ForgetKey(draft);
-  if(current===draft)await disconnect();
-  profiles=profiles.filter(p=>p!==draft);save();sidebar();$('dialog').close();
+  if(current&&address(current.Target)===address(draft.Target))await disconnect();
+  profiles=profiles.filter(p=>p!==draft);await save();sidebar();$('dialog').close();
 },true);
 $('query').oninput=services;
 for(const b of document.querySelectorAll('[data-state]'))b.onclick=()=>{filter=b.dataset.state;services();};
+$('users').onclick=showAccounts;
+$('overview').onclick=()=>viewAccounts(false);
+$('findUser').oninput=renderAccounts;
 render();
+loadProfiles();

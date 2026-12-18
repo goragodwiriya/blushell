@@ -24,7 +24,7 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH แบบอ่านอย่างเดียว<small>BluPanel Desktop · 0.2.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH แบบอ่านอย่างเดียว<small>BluPanel Desktop · 0.3.0</small></div></div>
 </aside>
 <main>
 <header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
@@ -32,22 +32,49 @@
 <section class="heading">
 <div><h1 id="host"></h1><div class="muted" id="sub"></div></div>
 <div class="tools">
+<button id="pause" hidden>พัก</button>
 <button id="disconnect" hidden>ตัดการเชื่อมต่อ</button>
 <button id="refresh"><svg><use href="#reload"/></svg>รีเฟรช</button>
 </div>
 </section>
 <div id="notice" role="status" hidden></div>
+<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="users">บัญชีผู้ใช้</button></nav>
+<section id="accounts" hidden>
+<div class="bar"><h2>ผู้ใช้บนเครื่อง <span id="userTotal"></span></h2>
+<label class="search"><svg><use href="#search"/></svg><input id="findUser" type="search" placeholder="ชื่อ กลุ่ม หรือ UID" aria-label="ค้นหาผู้ใช้"></label></div>
+<div class="filters" id="accountFilters"></div>
+<p id="source"></p>
+<div class="panes">
+<section class="panel scroll"><table><thead><tr><th>บัญชี</th><th>UID</th><th>ประเภท</th><th>กลุ่มสำคัญ</th></tr></thead><tbody id="userRows"></tbody></table>
+<p id="none"></p></section>
+<section class="panel details" id="userDetail"></section>
+</div></section>
+<div id="dashboard">
 <section id="meters"></section>
+<section class="panel telemetry" id="telemetry" hidden>
+<div class="graph">
+<div class="graphTitle"><b>60 วินาทีล่าสุด</b><span class="cpu">CPU</span><span class="ram">RAM</span></div>
+<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="การใช้ CPU และ RAM ย้อนหลัง">
+<path d="M0 1H600M0 50H600M0 99H600" stroke="#e5ebf4" stroke-dasharray="4 4"/>
+<polyline id="ramPlot" stroke="#0ba88e"/><polyline id="cpuPlot" stroke="#2764ea"/>
+</svg></div>
+<div class="facts">
+<div>รับข้อมูล<b id="rx"></b></div><div>ส่งข้อมูล<b id="tx"></b></div>
+<div>Swap<b id="swap"></b></div><div>โหลด 1 / 5 / 15 นาที<b id="load"></b></div>
+</div>
+</section>
 <div class="panes">
 <section class="panel services">
-<div class="bar"><h2>บริการระบบ <span id="count"></span></h2>
+<div class="bar"><div class="tabs"><button id="units" class="active">บริการ <span id="count"></span></button><button id="process" hidden>โปรเซส</button></div>
 <label class="search"><svg><use href="#search"/></svg><input id="query" type="search" placeholder="ค้นหาบริการ" aria-label="ค้นหาบริการ"></label></div>
 <div class="filters"><button data-state="all">ทั้งหมด</button><button data-state="active">ทำงาน</button><button data-state="failed">ขัดข้อง</button><button data-state="other">อื่น ๆ</button></div>
+<div id="processNote" class="muted" hidden>สูงสุด 200 โปรเซส · CPU เฉลี่ยตั้งแต่เริ่มโปรเซส</div>
 <div class="scroll"><table><thead><tr><th>ชื่อบริการ</th><th>สถานะ</th><th>สถานะย่อย</th></tr></thead><tbody></tbody></table>
 <div id="empty"></div></div>
 </section>
 <section class="panel details"><h2>ข้อมูลเครื่อง</h2><dl id="info"></dl>
 <div id="stamp"></div></section>
+</div>
 </div>
 </div>
 </main>
@@ -64,11 +91,13 @@
 <label id="confirmRow"><input type="checkbox" id="confirmed"> ตรวจแล้วว่าตรงกับลายนิ้วมือจากผู้ให้บริการหรือคอนโซลเครื่อง</label>
 <button type="button" id="choose"><svg><use href="#lock"/></svg><span id="file">เลือกไฟล์ Private Key</span></button>
 <label id="rememberKeyRow"><input type="checkbox" id="rememberKey" checked> จำตำแหน่งไฟล์กุญแจสำหรับเครื่องนี้</label>
-<label>รหัสปลดล็อกกุญแจ (ถ้ามี)<input type="password" autocomplete="off" id="pass"></label>
+
 </div>
 <label class="check" id="rememberRow"><input type="checkbox" id="remember" checked> จำที่อยู่ ผู้ใช้ และลายนิ้วมือบนเครื่องนี้</label>
 <div class="error" id="error" role="alert"></div>
 <footer><button type="button" id="remove" hidden>ลบจากรายการ</button><button type="button" id="cancel">ยกเลิก</button><button type="submit" id="next" class="primary">ตรวจสอบ SSH</button></footer>
 </form></dialog>
+<script src="live.js"></script>
+<script src="accounts.js"></script>
 <script src="app.js"></script>
 </body></html>

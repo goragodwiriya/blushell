@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -24,6 +25,11 @@ func saveKeyPath(p Profile, path string) error {
 	if err != nil {
 		return err
 	}
+	return writePrivate(name, []byte(path))
+}
+
+func writePrivate(name string, data []byte) error {
+	var err error
 	dir := filepath.Dir(name)
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
@@ -33,7 +39,7 @@ func saveKeyPath(p Profile, path string) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, writeErr := f.WriteString(path)
+	_, writeErr := f.Write(data)
 	err = f.Close()
 	if writeErr != nil {
 		return writeErr
@@ -59,6 +65,9 @@ func (d *Desktop) ForgetKey(p Profile) error {
 func (d *Desktop) SavedKey(p Profile) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.restoreKey(p)
+}
+func (d *Desktop) restoreKey(p Profile) (string, error) {
 	d.path = ""
 	d.selected = Profile{}
 	name, err := keyRecord(p)
@@ -80,4 +89,60 @@ func (d *Desktop) SavedKey(p Profile) (string, error) {
 	d.path = path
 	d.selected = p
 	return filepath.Base(path), nil
+}
+
+type SavedProfile struct {
+	Target      Target
+	Fingerprint string
+	RememberKey bool     `json:"rememberKey"`
+	Customers   []string `json:"customers"`
+}
+
+func profileFile() (string, error) {
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, "BluPanelDesktop", "profiles.json"), nil
+}
+
+// Import existing WebView metadata once. Never accept key paths from JS.
+func (d *Desktop) Profiles(legacy []SavedProfile) ([]SavedProfile, error) {
+	name, err := profileFile()
+	if err != nil {
+		return nil, err
+	}
+	b, err := os.ReadFile(name)
+	if errors.Is(err, os.ErrNotExist) {
+		if len(legacy) > 0 {
+			if err = d.SaveProfiles(legacy); err != nil {
+				return nil, err
+			}
+		}
+		return legacy, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var list []SavedProfile
+	if err = json.Unmarshal(b, &list); err != nil {
+		return nil, errors.New("อ่านโปรไฟล์ที่บันทึกไว้ไม่ได้")
+	}
+	return list, nil
+}
+func (d *Desktop) SaveProfiles(list []SavedProfile) error {
+	name, err := profileFile()
+	if err != nil {
+		return err
+	}
+	for _, p := range list {
+		if !p.Target.valid() || p.Fingerprint == "" {
+			return errors.New("ข้อมูลโปรไฟล์ไม่ถูกต้อง")
+		}
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	return writePrivate(name, b)
 }

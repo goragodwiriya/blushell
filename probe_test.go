@@ -2,10 +2,14 @@ package main
 
 import (
 	"errors"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+	"net"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTarget(t *testing.T) {
@@ -49,27 +53,76 @@ func TestLocalSSH(t *testing.T) {
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	d := &Desktop{path: os.Getenv("BLU_TEST_KEY")}
+	t.Setenv("SSH_AUTH_SOCK", t.TempDir()+"/sock")
+	raw, err := os.ReadFile(d.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, err := ssh.ParseRawPrivateKeyWithPassphrase(raw, []byte("test-only"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring := agent.NewKeyring()
+	socket, err := net.Listen("unix", os.Getenv("SSH_AUTH_SOCK"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer socket.Close()
+	go func() {
+		for {
+			c, err := socket.Accept()
+			if err != nil {
+				return
+			}
+			go func() { defer c.Close(); agent.ServeAgent(ring, c) }()
+		}
+	}()
+	defer d.Disconnect()
 	target := Target{"127.0.0.1", port, os.Getenv("BLU_TEST_USER")}
 	fp, err := d.Inspect(target)
 	if err != nil || fp != os.Getenv("BLU_TEST_FP") {
 		t.Fatal(fp, err)
 	}
 	d.selected = Profile{target, "wrong"}
-	if _, err = d.Connect(d.selected, "test-only", true); !errors.Is(err, changed) {
+	if _, err = d.Connect(d.selected, true); !errors.Is(err, changed) {
 		t.Fatal(err)
 	}
 	p := Profile{target, fp}
 	d.selected = p
-	if _, err = d.Connect(p, "incorrect", true); err == nil {
-		t.Fatal("accepted invalid passphrase")
+	if _, err = d.Connect(p, true); err == nil {
+		t.Fatal("accepted locked key")
 	}
 	name, _ := keyRecord(p)
 	if _, err := os.Stat(name); !os.IsNotExist(err) {
 		t.Fatal("saved on failed login")
 	}
-	v, err := d.Connect(p, "test-only", true)
+	if err = ring.Add(agent.AddedKey{PrivateKey: private}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := d.Connect(p, true)
 	if err != nil || v.Hostname == "" || v.Memory == 0 || v.Disk == 0 {
 		t.Fatal("connect", err)
+	}
+	users, err := d.Accounts()
+	if err != nil || len(users.Accounts) == 0 || users.Self != target.User {
+		t.Fatal("users", err)
+	}
+	conn := d.live.conn
+	tick, err := d.Tick(false, false)
+	if err != nil || tick.Memory == 0 || tick.Disk == 0 || tick.Processes != nil || len(tick.Load) != 3 {
+		t.Fatal("first tick", err)
+	}
+	time.Sleep(time.Second)
+	tick, err = d.Tick(true, false)
+	if err != nil || tick.CPU == nil || tick.Receive == nil || tick.Services != nil || len(tick.Processes) == 0 || d.live.conn != conn {
+		t.Fatal("tick", err)
+	}
+	d.Pause()
+	if d.live != nil {
+		t.Fatal("live after pause")
+	}
+	if _, err = d.Tick(false, false); err != nil {
+		t.Fatal("resume", err)
 	}
 	if _, err = d.Refresh(); err != nil {
 		t.Fatal(err)
@@ -79,10 +132,14 @@ func TestLocalSSH(t *testing.T) {
 		t.Fatal("refresh after disconnect")
 	}
 	restarted := &Desktop{}
+	defer restarted.Disconnect()
+	if _, err := restarted.Connect(p, true); err != nil {
+		t.Fatal("direct reconnect", err)
+	}
 	if file, err := restarted.SavedKey(p); err != nil || file != "client" {
 		t.Fatal(file, err)
 	}
-	if _, err := restarted.Connect(p, "test-only", true); err != nil {
+	if _, err := restarted.Connect(p, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := restarted.ForgetKey(p); err != nil {
@@ -127,5 +184,47 @@ func TestKeyReference(t *testing.T) {
 	}
 	if _, err := d.SavedKey(p); err == nil || d.path != "" {
 		t.Fatal("stale key")
+	}
+}
+
+func TestSampling(t *testing.T) {
+	m := &monitor{}
+	now := time.Now()
+	for i := 0; i <= 60; i++ {
+		flags := m.flags(now.Add(time.Duration(i)*time.Second), true, false)
+		for f, every := range map[string]int{"M": 1, "L": 5, "D": 30, "P": 3} {
+			if strings.Contains(flags, f) != (i%every == 0) {
+				t.Fatal(i, flags)
+			}
+		}
+	}
+	if strings.Contains(m.flags(now, false, true), "P") {
+		t.Fatal("polled hidden processes")
+	}
+}
+
+func TestProfiles(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	t.Setenv("AppData", dir)
+	saved := SavedProfile{Target{"host", 22, "ops"}, "pin", true, nil}
+	d := &Desktop{}
+	if _, err := d.Profiles([]SavedProfile{saved}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := d.Profiles(nil)
+	if err != nil || len(list) != 1 || list[0].Target != saved.Target || list[0].Fingerprint != saved.Fingerprint || !list[0].RememberKey {
+		t.Fatal(list, err)
+	}
+}
+
+func TestAccountMapping(t *testing.T) {
+	buf := "BLUUSERS\nSELF:ops\nUID_MIN:500\nU:ops:508:508:/home/ops:/bin/bash:ops,sudo\nU:store:600:600:/home/store:/bin/false:store\nW:ops\nPANEL\nC:73686f70:73746f7265:active:3\nC:70656e64696e67::expired:0\nEND\n"
+	d, err := parseAccounts(buf)
+	if err != nil || !d.Panel || d.UIDMin != 500 || len(d.Accounts) != 3 || d.Accounts[0].Sessions != 1 || d.Accounts[1].Customer != "shop" || d.Accounts[1].Sites != 3 || d.Accounts[2].UID != -1 {
+		t.Fatal(d, err)
+	}
+	if _, err := parseAccounts("BLUUSERS\nU:bad\nEND\n"); err == nil {
+		t.Fatal("incomplete data accepted")
 	}
 }

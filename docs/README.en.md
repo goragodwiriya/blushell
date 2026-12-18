@@ -1,40 +1,51 @@
-# BluPanel Desktop 0.2.0
+# BluPanel Desktop 0.3.0
 
-A standalone Go and Wails desktop client with a Thai UI. Read Linux snapshots over SSH without installing a server agent, PHP or a web panel. BluHost is independent.
+A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one Linux server over SSH. No remote agent, PHP or web panel installation is required.
 
-## Use
+[Sample user directory](users.png) · [Sample overview](overview.png)
 
-1. Open `dist/BluPanelDesktop` on x86-64 Linux with GTK 3 and WebKitGTK 4.1, or `dist/BluPanelDesktop.exe` on Windows x64 with WebView2 Runtime. Build the files locally using the steps below.
-2. The initial screen is a sample. Select **เพิ่มเซิร์ฟเวอร์** and enter the host, SSH port and an unprivileged username.
-3. Select **ตรวจสอบ SSH**. Verify the SHA256 fingerprint against the server console or provider before confirming it. Select a private key and enter its passphrase if encrypted. Press **เชื่อมต่อ**. Account password login and PuTTY PPK files are unsupported.
-4. Inspect one-second CPU usage, RAM, root filesystem usage, uptime, OS, kernel and loaded systemd services. Search or filter the list. Select **รีเฟรช** for a new snapshot. Metrics remain available without systemd.
-5. Select **ตัดการเชื่อมต่อ** to release the signer and return to the sample. Select a saved server to reconnect or remove it from this device.
+## Connecting
 
-## Remember the key location
+1. Open `dist/BluPanelDesktop` on x86-64 Linux with GTK 3 and WebKitGTK 4.1, or `dist/BluPanelDesktop.exe` on Windows x64 with WebView2. The Windows binary is unsigned and has not been run on Windows.
+2. Select **เพิ่มเซิร์ฟเวอร์**, enter host, SSH port and username and select **ตรวจสอบ SSH**. Compare the SHA256 fingerprint with a trusted provider or console value. Host key verification is independent of OpenSSH config and known_hosts. Investigate any mismatch before removing and recreating the profile.
+3. Select an OpenSSH or PEM private key. Click **เชื่อมต่อ**. For encrypted keys first unlock the matching identity locally with ssh-add. The desktop uses SSH_AUTH_SOCK on Linux or OpenSSH Authentication Agent on Windows. Encrypted PEM files without an embedded public key need a matching .pub file. No passphrase field, SSH password login or direct PPK support.
+4. With profile and key location recall enabled, click a saved server to connect. Select **•••** to change files, opt out of key location recall or remove the profile. Removing a profile leaves the key file intact.
+5. On first launch the app imports existing WebView profiles. It stores profile metadata and customer tags in BluPanelDesktop/profiles.json and key paths under key-paths in the OS user configuration directory. These are plain text. The app does not copy private key contents or persist passphrases. Select a file again if the path was never saved or moved.
 
-For existing profiles, select the key once after upgrading and connect successfully with **จำตำแหน่งไฟล์กุญแจสำหรับเครื่องนี้** enabled. On the next launch, click the saved host to reuse the filename. Click the filename to change it or select a new file if it moved. Encrypted keys still require the passphrase at login.
+## Live dashboard
 
-Only the file path is saved under BluPanelDesktop/key-paths in the user configuration directory. It is associated with the host, port, username and server fingerprint. To require manual selection every time, uncheck the option and connect successfully. Removing the profile also removes its saved path and leaves the original key intact.
+One SSH transport carries sequential samples. Delays depend on the host and network.
 
-## Scope and security
+| Metric | Target interval |
+|---|---|
+| CPU, RAM, swap, aggregate network rates excluding lo | 1 second |
+| 1, 5 and 15 minute load averages | 5 seconds |
+| Root filesystem and systemd services | 30 seconds |
+| Up to 200 processes sorted by lifetime average CPU from ps | 3 seconds while visible |
 
-Use a low-privilege account with sh, /proc, /etc/os-release, awk, sleep, hostname, uname and df. The app performs its own host key verification independently of OpenSSH config and known_hosts. A changed key blocks access. Investigate before removing the old entry and verifying a new key.
+The in-memory CPU and RAM chart covers 60 seconds. Network rates require two samples and include virtual interfaces. **พัก** closes the live connection but retains the signer in memory. **เริ่ม** reconnects. **รีเฟรช** refreshes the active view. A broken stream stops sampling and retains the last readings. **ตัดการเชื่อมต่อ** releases the signer and returns to the demo.
 
-Optional WebView localStorage profiles contain the host, port, username, fingerprint and key location preference without additional encryption. The app does not persist private keys or passphrases. Each snapshot sends the embedded probe.sh to sh -s over standard input and closes SSH. A signer stays in memory for refresh until disconnect, successful replacement or exit.
+## Accounts
 
-One selected host at a time. No sudo, arbitrary commands, file transfer, persistent remote services or background polling. Preview build. The Windows executable is unsigned. Desktop launch has only been tested on Linux.
+Open **บัญชีผู้ใช้** to load local account metadata from /etc/passwd and /etc/group. Search names, UIDs, groups or shells. Select a row for UID/GID, home, shell, groups and sessions reported by who. Refresh to reread the directory.
+
+- UID_MIN and UID_MAX from /etc/login.defs classify regular accounts, defaulting to 1000–60000. The privilege filter highlights UID 0 and membership in sudo, wheel, docker, lxd, disk or admin. Effective permissions depend on server policy.
+- With read access to /var/lib/phpcp/panel.db and sqlite3 or Python 3 available, the app reads BluPanel webadmin names, Linux username mappings, service status and site counts. Customers without Linux accounts are included.
+- For saved hosts, **ติดป้ายลูกค้าในโปรไฟล์** toggles a local customer label keyed by username and UID. Local labels never grant permissions.
+
+Server access is read-only. No user creation, suspension, deletion, privilege changes or /etc/shadow access. Use an unprivileged account with sh, /proc, /etc/os-release, awk, sleep, hostname, uname and df. The processes view uses procps ps.
 
 ## Build and test
 
-Use Go 1.26+, GTK 3 and WebKitGTK 4.1 development files, pkg-config, a C compiler and Node.js for the JavaScript syntax check. On Linux run the following from the repository root.
+Use Go 1.26+, GTK 3 and WebKitGTK 4.1 development packages, pkg-config, a C compiler and Node.js for syntax checks. From the repository root on Linux run the following.
 
 ```sh
 make test
 make linux
 make windows
 sh tests/openssh.sh
+sh tests/customer-source.sh
+node tests/ui.cjs
 ```
 
-The last command requires an unprivileged user, Python 3, ssh-keygen and a working /usr/sbin/sshd. It starts a temporary server on 127.0.0.1 with throwaway keys and cleans up without changing the system SSH service.
-
-Run `node tests/ui.cjs` to check key selection, persistence and removal with a mock bridge. Install puppeteer-core or point PUPPETEER_CORE to it. Set CHROME if the executable is outside /usr/bin/google-chrome.
+The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. Customer tests use sqlite3 with a temporary fixture. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.

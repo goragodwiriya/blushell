@@ -19,6 +19,7 @@ type Desktop struct {
 	selected Profile
 	profile  Profile
 	key      ssh.Signer
+	live     *monitor
 }
 
 func (d *Desktop) Inspect(t Target) (string, error) {
@@ -39,7 +40,7 @@ func (d *Desktop) ChooseKey(p Profile) (string, error) {
 	return filepath.Base(path), nil
 }
 
-func loadKey(path, pass string) (ssh.Signer, error) {
+func loadKey(path string) (ssh.Signer, error) {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 65536 {
 		return nil, errors.New("อ่านไฟล์กุญแจไม่ได้")
@@ -54,35 +55,53 @@ func loadKey(path, pass string) (ssh.Signer, error) {
 	if err != nil || len(data) > 65536 {
 		return nil, errors.New("อ่านกุญแจไม่สำเร็จ")
 	}
-	var key ssh.Signer
-	if pass == "" {
-		key, err = ssh.ParsePrivateKey(data)
-	} else {
-		key, err = ssh.ParsePrivateKeyWithPassphrase(data, []byte(pass))
+	key, err := ssh.ParsePrivateKey(data)
+	var encrypted *ssh.PassphraseMissingError
+	if errors.As(err, &encrypted) {
+		pub := encrypted.PublicKey
+		if pub == nil {
+			sidecar, e := os.ReadFile(path + ".pub")
+			if e != nil {
+				return nil, locked
+			}
+			pub, _, _, _, e = ssh.ParseAuthorizedKey(sidecar)
+			if e != nil {
+				return nil, locked
+			}
+		}
+		return localSigner{public: pub}, nil
 	}
 	if err != nil {
-		return nil, errors.New("ตรวจสอบไฟล์ Private Key และรหัสปลดล็อกกุญแจ")
+		return nil, errors.New("อ่าน Private Key ไม่ได้ โปรดเลือกไฟล์กุญแจ SSH ในรูปแบบ OpenSSH หรือ PEM")
 	}
 	return key, nil
 }
 
-func (d *Desktop) Connect(p Profile, pass string, rememberPath bool) (Snapshot, error) {
+func (d *Desktop) Connect(p Profile, rememberPath bool) (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.selected != p || d.path == "" {
-		return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
+		file, err := d.restoreKey(p)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if file == "" {
+			return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
+		}
 	}
-	key, err := loadKey(d.path, pass)
+	key, err := loadKey(d.path)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	v, err := readServer(p, key)
+	v, conn, err := readServer(p, key)
 	if err == nil {
 		if rememberPath {
 			if saveKeyPath(p, d.path) != nil {
 				v.Warning = "เชื่อมต่อได้ แต่บันทึกตำแหน่งไฟล์ไม่ได้"
 			}
 		}
+		d.stop()
+		d.live = &monitor{conn: conn}
 		d.key = key
 		d.profile = p
 		d.path = ""
@@ -94,12 +113,18 @@ func (d *Desktop) Connect(p Profile, pass string, rememberPath bool) (Snapshot, 
 func (d *Desktop) Refresh() (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return readServer(d.profile, d.key)
+	d.stop()
+	v, c, err := readServer(d.profile, d.key)
+	if err == nil {
+		c.Close()
+	}
+	return v, err
 }
 
 func (d *Desktop) Disconnect() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.stop()
 	d.key = nil
 	d.path = ""
 	d.selected = Profile{}
