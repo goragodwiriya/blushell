@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="health.css">
 <link rel="stylesheet" href="database.css">
 <link rel="stylesheet" href="tunnels.css">
+<link rel="stylesheet" href="transfers.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -35,7 +36,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.16.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.17.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -53,7 +54,7 @@
 </section>
 <div id="notice" role="status" hidden></div>
 <nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="healthTab">ตรวจสุขภาพ <span id="healthCount"></span></button><button id="users">บัญชีผู้ใช้</button>
-<button id="hostingTab">โฮสติ้ง</button><button id="dbTab">ฐานข้อมูล</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="tunnelTab">ส่งต่อพอร์ต <span id="tunnelCount"></span></button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<button id="hostingTab">โฮสติ้ง</button><button id="dbTab">ฐานข้อมูล</button><button id="fileTab">ไฟล์ SFTP <span id="transferCount"></span></button><button id="logTab">Log</button><button id="tunnelTab">ส่งต่อพอร์ต <span id="tunnelCount"></span></button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
 <section id="hostingPage" hidden>
 <div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
 <div class="hostingLayout">
@@ -111,9 +112,18 @@
 <section id="filePage" hidden>
 <div class="fileBar"><button id="homeDir">Home</button><button id="upDir" aria-label="โฟลเดอร์แม่">↑</button>
 <input id="location" aria-label="พาธบนเซิร์ฟเวอร์" placeholder="/home"><button id="goDir">ไป</button>
-<button id="configs">ไฟล์ตั้งค่า</button><button id="mkdir">+ โฟลเดอร์</button><button class="primary" id="upload">อัปโหลด</button></div>
-<div class="panel fileTable"><table><thead><tr><th>ชื่อไฟล์</th><th>ขนาด</th><th>สิทธิ์</th><th>แก้ไขล่าสุด</th><th>จัดการ</th></tr></thead><tbody id="fileRows"></tbody></table></div>
-<div class="foot"><span id="fileStatus"></span><span>อัปโหลดและดาวน์โหลดเป็นไฟล์ใหม่เท่านั้น</span></div>
+<button id="configs">ไฟล์ตั้งค่า</button><button id="mkdir">+ โฟลเดอร์</button></div>
+<div class="fileBar transferBar">
+<label class="conflict" title="ใช้กับงานโอนถัดไปเท่านั้น แล้วกลับเป็น ข้าม">ถ้ามีชื่อซ้ำ <select id="conflict"><option value="skip">ข้าม ไม่แตะไฟล์เดิม</option><option value="overwrite">เขียนทับ (คงสิทธิ์เดิม)</option></select></label>
+<button id="downloadSelected" hidden>ดาวน์โหลดที่เลือก</button><button id="clearSelection" hidden>ยกเลิกการเลือก</button>
+<span class="spacer"></span><button id="uploadFolder">อัปโหลดโฟลเดอร์</button><button class="primary" id="upload">อัปโหลดไฟล์</button></div>
+<div class="panel fileTable"><table><thead><tr><th class="pick"><input type="checkbox" id="selectAll" aria-label="เลือกทั้งหมดที่แสดง"></th><th>ชื่อไฟล์</th><th>ขนาด</th><th>สิทธิ์</th><th>แก้ไขล่าสุด</th><th>จัดการ</th></tr></thead><tbody id="fileRows"></tbody></table></div>
+<div class="foot"><span id="fileStatus"></span><span>ลากไฟล์หรือโฟลเดอร์จากเครื่องนี้มาวางเพื่ออัปโหลด · ชื่อซ้ำจะข้ามเว้นแต่เลือกเขียนทับ</span></div>
+<section class="panel" id="transferPanel" hidden>
+<div class="transferHead"><h3>งานโอนไฟล์</h3><span id="transferSummary" class="muted"></span><button id="clearTransfers" class="linkButton">ล้างรายการที่จบแล้ว</button></div>
+<div id="transferList"></div>
+<p class="transferNote">โอนทีละไฟล์ผ่านการเชื่อมต่อ SFTP แยก จึงใช้หน้าอื่นได้ระหว่างรอ · ไฟล์ถูกเขียนเป็นชื่อชั่วคราวก่อนแล้วจึงย้ายเข้าที่ ยกเลิกกลางทางจะไม่เหลือไฟล์ครึ่งเดียว</p>
+</section>
 </section>
 <section id="healthPage" hidden>
 <div class="bar healthBar"><div><h2>ตรวจสุขภาพเซิร์ฟเวอร์</h2><span id="healthStatus" class="muted"></span></div>
@@ -352,5 +362,6 @@
 <script src="health.js"></script>
 <script src="database.js"></script>
 <script src="tunnels.js"></script>
+<script src="transfers.js"></script>
 <script src="app.js"></script>
 </body></html>

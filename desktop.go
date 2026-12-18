@@ -13,19 +13,21 @@ import (
 )
 
 type Desktop struct {
-	ctx      context.Context
-	mu       sync.Mutex
-	path     string
-	selected Profile
-	profile  Profile
-	auth     credential
-	shells   terminals
-	files    fileSession
-	live     *monitor
-	fleet    watchGroup
-	logs     logSession
-	tunnels  tunnelSession
-	epoch    uint64 // Changes on every login reset; stale log transports are refused.
+	ctx       context.Context
+	mu        sync.Mutex
+	path      string
+	selected  Profile
+	profile   Profile
+	auth      credential
+	shells    terminals
+	files     fileSession
+	live      *monitor
+	fleet     watchGroup
+	logs      logSession
+	tunnels   tunnelSession
+	transfers transferQueue
+	dropped   droppedFiles
+	epoch     uint64 // Changes on every login reset; stale log transports are refused.
 }
 
 func (d *Desktop) Inspect(t Target) (string, error) {
@@ -203,6 +205,7 @@ func (d *Desktop) reset() {
 	d.shells.closeAll()
 	d.files.abort()
 	d.tunnels.abort()
+	d.transfers.abort()
 	d.auth = nil
 	d.profile = Profile{}
 	d.path = ""

@@ -165,6 +165,7 @@ func TestLocalSSH(t *testing.T) {
 	}
 	testReports(t, restarted)
 	testRemoteFiles(t, restarted)
+	testRemoteTransfers(t, restarted, p)
 	testRemoteEditor(t, restarted)
 	proxy := testRemoteTunnels(t, restarted)
 	testRemoteLogs(t, restarted) // Ends with a reset, which must close the tunnel left open.

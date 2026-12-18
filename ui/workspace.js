@@ -43,7 +43,8 @@ function clearWorkspace(){
   resetHealth();
   resetDatabase();
   resetTunnels();
-  folderPath='';$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
+  resetTransfers();
+  folderPath='';clearPicks();$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
   $('preview').textContent='';
   document.body.classList.remove('wideTerminal');
 }
@@ -180,6 +181,7 @@ function wireWorkspace(){
   wireHealth();
   wireDatabase();
   wireTunnels();
+  wireTransfers();
   async function createUser(value=''){
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});
     if(name)action('สร้างบัญชี '+name,'create-user',name,null,()=>createUser(name));
@@ -207,10 +209,6 @@ function wireWorkspace(){
   $('upDir').onclick=()=>openFiles(folderPath.split('/').slice(0,-1).join('/')||'/');
   $('location').onkeydown=e=>{if(e.key==='Enter')openFiles($('location').value);};
   $('goDir').onclick=()=>openFiles($('location').value);
-  $('upload').onclick=()=>run(async()=>{
-    const name=await api.Upload(folderPath);
-    if(name){await listFiles(folderPath);notify('อัปโหลดแล้ว · '+name);}
-  });
   $('mkdir').onclick=()=>changeFile('mkdir','','สร้างโฟลเดอร์','ชื่อโฟลเดอร์');
 }
 function joinFile(name){return (folderPath==='/'?'':folderPath)+'/'+name;}
@@ -230,6 +228,7 @@ async function listFiles(dir){
 }
 // Large folders render in pages of 1,000 rows so the window stays responsive.
 function renderFolder(folder,shown=1000){
+  if(folder.Path!==folderPath)clearPicks();
   folderPath=folder.Path;$('location').value=folderPath;
   if(shown<=1000)$('fileRows').replaceChildren();
   else $('fileRows').lastElementChild?.remove();
@@ -237,23 +236,26 @@ function renderFolder(folder,shown=1000){
   $('fileStatus').textContent=total.toLocaleString()+' รายการ'+(folder.Entries.length<total?' · แสดงได้ '+folder.Entries.length.toLocaleString()+' รายการแรก':'');
   for(const entry of folder.Entries.slice(start,shown)){
     const name=entry.Name,file=joinFile(name);
-    const tr=element('tr'),cell=element('td');
+    const tr=element('tr'),cell=element('td'),pick=element('td',null,'pick');
+    // Files and folders can be downloaded together; links are not followed.
+    if(entry.Regular||entry.Directory)pick.append(pickBox(name,tr));
     const label=entry.Directory?'▰ '+name:entry.Link?'↗ '+name:name;
     cell.append(linkButton(label,()=>entry.Directory||entry.Link?openFiles(file):showText(file)));
     const size=entry.Directory?'—':entry.Size.toLocaleString()+' B';
     const controls=element('td');
     controls.append(linkButton('จัดการ',()=>fileActions(entry,file)));
     if(entry.Regular)controls.append(linkButton('แก้ไข',()=>openEditor(file)));
-    tr.append(cell,element('td',size),element('td',entry.Mode),element('td',new Date(entry.Modified*1000).toLocaleString('th-TH')),controls);
+    tr.append(pick,cell,element('td',size),element('td',entry.Mode),element('td',new Date(entry.Modified*1000).toLocaleString('th-TH')),controls);
     $('fileRows').append(tr);
   }
   if(folder.Entries.length>shown){
     const tr=element('tr','', 'moreRows'),cell=element('td');
-    cell.colSpan=5;
+    cell.colSpan=6;
     cell.append(linkButton('แสดงอีก '+Math.min(1000,folder.Entries.length-shown).toLocaleString()+' รายการ (แสดงแล้ว '+shown.toLocaleString()+')',()=>renderFolder(folder,shown+1000)));
     tr.append(cell);$('fileRows').append(tr);
   }
   if(shown<=1000)document.querySelector('.fileTable').scrollTop=0;
+  syncPicks();
 }
 function showText(file,back=null){
   run(async()=>{
@@ -267,7 +269,7 @@ function fileActions(entry,file){
   if(entry.Regular){
     actions.push(['ดูข้อความ',back=>showText(file,back)],['แก้ไขด้วย vi',back=>action('แก้ไขไฟล์','edit',file,null,back)],
       ['แก้ไขในหน้าต่าง',back=>openEditor(file,back)],
-      ['ดาวน์โหลด',()=>run(async()=>{if(await api.Download(file))notify('ดาวน์โหลดแล้ว · '+entry.Name);})]);
+      ['ดาวน์โหลด',()=>run(async()=>{if(await api.DownloadFile(file,takeOverwrite()))queued('ดาวน์โหลด '+entry.Name);})]);
   }
   actions.push(['เปลี่ยนชื่อ',back=>changeFile('rename',file,'เปลี่ยนชื่อ','ชื่อใหม่',entry.Name,back)]);
   if(!entry.Link)actions.push(['เปลี่ยนสิทธิ์',back=>changeFile('chmod',file,'เปลี่ยนสิทธิ์','เลขฐานแปด 3 หลัก เช่น 640','',back)]);

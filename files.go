@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/pkg/sftp"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // The SFTP session has its own lock, so a long transfer never holds the
@@ -62,17 +60,9 @@ func (f *fileSession) abort() {
 	}
 }
 
-// SFTP has a separate transport so pauses and shell exits do not affect it.
-// A transfer has no deadline: keepalives close a dead link instead.
+// Browsing and editing share one SFTP connection, separate from the
+// dashboard, terminals and the transfer queue (transfers.go).
 func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
-	return d.fileSession(false, fn)
-}
-
-func (d *Desktop) withTransfer(fn func(*sftp.Client) error) error {
-	return d.fileSession(true, fn)
-}
-
-func (d *Desktop) fileSession(transfer bool, fn func(*sftp.Client) error) error {
 	d.mu.Lock()
 	profile, auth, epoch := d.profile, d.auth, d.epoch
 	d.mu.Unlock()
@@ -106,11 +96,7 @@ func (d *Desktop) fileSession(transfer bool, fn func(*sftp.Client) error) error 
 		f.conn, f.client = conn, client
 		f.current.Store(conn)
 	}
-	if transfer {
-		f.conn.netConn.SetDeadline(time.Time{})
-	} else {
-		f.conn.netConn.SetDeadline(time.Now().Add(2 * time.Minute))
-	}
+	f.conn.netConn.SetDeadline(time.Now().Add(2 * time.Minute))
 	err := fn(f.client)
 	if err != nil {
 		// Keep the session after an ordinary refusal such as a missing file;
@@ -253,86 +239,4 @@ func (d *Desktop) ReadText(name string) (string, error) {
 		return nil
 	})
 	return text, err
-}
-func (d *Desktop) Upload(dir string) (string, error) {
-	local, err := runtime.OpenFileDialog(d.ctx, runtime.OpenDialogOptions{Title: "เลือกไฟล์เพื่ออัปโหลดไปยัง " + dir})
-	if err != nil || local == "" {
-		return "", err
-	}
-	return d.upload(local, dir)
-}
-func (d *Desktop) upload(local, dir string) (string, error) {
-	name := filepath.Base(local)
-	if !validName(name) || !path.IsAbs(dir) {
-		return "", errors.New("ชื่อไฟล์ไม่ถูกต้อง")
-	}
-	target := path.Join(dir, name)
-	err := d.withTransfer(func(c *sftp.Client) error {
-		info, err := os.Stat(local)
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("กรุณาเลือกไฟล์ปกติ")
-		}
-		src, err := os.Open(local)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		dst, err := c.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
-		if err != nil {
-			return err
-		}
-		if err = dst.Chmod(0600); err == nil {
-			_, err = io.Copy(dst, src)
-		}
-		closeErr := dst.Close()
-		if err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			c.Remove(target)
-		}
-		return err
-	})
-	return name, err
-}
-func (d *Desktop) Download(name string) (bool, error) {
-	if !validPath(name) {
-		return false, errors.New("ชื่อไฟล์ไม่ถูกต้อง")
-	}
-	base := path.Base(name)
-	if !filepath.IsLocal(base) || strings.ContainsAny(base, "\\:") {
-		base = "download"
-	}
-	local, err := runtime.SaveFileDialog(d.ctx, runtime.SaveDialogOptions{Title: "ดาวน์โหลดไปยังไฟล์ใหม่", DefaultFilename: base})
-	if err != nil || local == "" {
-		return false, err
-	}
-	err = d.download(name, local)
-	return err == nil, err
-}
-func (d *Desktop) download(name, local string) error {
-	return d.withTransfer(func(c *sftp.Client) error {
-		info, err := c.Lstat(name)
-		if err != nil || !info.Mode().IsRegular() {
-			return errors.New("ดาวน์โหลดได้เฉพาะไฟล์ปกติ")
-		}
-		src, err := c.Open(name)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		dst, err := os.OpenFile(local, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(dst, src)
-		closeErr := dst.Close()
-		if err == nil {
-			err = closeErr
-		}
-		if err != nil {
-			os.Remove(local)
-		}
-		return err
-	})
 }

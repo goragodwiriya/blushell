@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"log"
 )
 
@@ -17,7 +18,12 @@ func main() {
 	err := wails.Run(&options.App{
 		Title: "BluPanel Desktop", Width: 1220, Height: 820, MinWidth: 920, MinHeight: 680,
 		AssetServer: &assetserver.Options{Assets: assets},
-		OnStartup:   func(ctx context.Context) { app.ctx = ctx },
+		OnStartup: func(ctx context.Context) {
+			app.ctx = ctx
+			runtime.OnFileDrop(ctx, app.fileDrop)
+		},
+		// Drops reach Go as OS paths; the page never navigates to a dropped file.
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true, DisableWebViewDrop: true},
 		OnShutdown:  func(context.Context) { app.Disconnect() },
 		Bind:        []interface{}{app},
 	})

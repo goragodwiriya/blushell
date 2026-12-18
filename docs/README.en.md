@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.16.0
+# BluPanel Desktop 0.17.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -57,14 +57,26 @@ Open **เครื่องมือ** before connecting to preview commands. W
 | Tools → system and networking | CPU, RAM, disks, inodes, time, top, IP addresses, routes, traffic counters and UFW status |
 | Tools → services and schedules | Check failed services, follow the journal, list sessions, login history and timers, view or edit Cron, list available apt/dnf updates |
 | Tools → web, databases and containers | Find runtimes including PHP, Node.js, Python, Go, Java, .NET, Ruby and Rust, check Nginx/Apache and certificates, open MariaDB/psql, list Docker/Podman containers |
-| SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
+| SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod and remove individual files, links or empty folders; upload and download many files or whole folders through a background queue |
 | Databases | Browse MariaDB/MySQL databases, tables, rows and structure with BluHost owners, run read-only SQL or confirmed changes, and back up a database |
 | Health | Check disks, memory, load, failed units, web configuration, certificates, updates, the firewall and web scanners, with fix buttons that preview each command |
 | Logs | Read the whole systemd journal or one unit, kernel messages, BluHost customers’ site and PHP logs and files in /var/log, filter by level and text, follow new lines and save to a file |
 | Port forwarding (ส่งต่อพอร์ต) | Local (-L), remote (-R) and SOCKS5 (-D) forwarding over SSH, optionally saved in the profile to open at every login |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
-Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Ordinary SFTP operations have a two-minute deadline; uploads and downloads have none. Uploads keep several writes in flight, so latency does not throttle them. During a transfer the dashboard, terminals and logs keep working, though the app buttons wait for it to finish. Large folders render 1,000 rows at a time and list at most the first 20,000 entries.
+Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. SFTP must be enabled remotely. Ordinary SFTP operations have a two-minute deadline. Uploads and downloads run in the background queue described below. Large folders render 1,000 rows at a time and list at most the first 20,000 entries.
+
+## Uploads and downloads (transfer queue)
+
+Covers everyday PSCP/PSFTP or WinSCP transfers. Every transfer joins a background queue, so the app's buttons never wait: browse, edit files or use terminals meanwhile.
+
+- **อัปโหลดไฟล์** sends several files at once; **อัปโหลดโฟลเดอร์** sends a whole folder with its subfolders, empty ones included. The destination is the folder on screen.
+- Drag files or folders from this computer onto the window while **ไฟล์ SFTP** is open. The app lists them with the destination and asks before starting. Local paths stay in the Go side of the app; the page sees only names.
+- Tick the boxes beside names to select several files or folders, then **ดาวน์โหลดที่เลือก** to choose a destination folder on this computer. Folders download whole. **จัดการ → ดาวน์โหลด** on a single file lets you name the saved file.
+- **ถ้ามีชื่อซ้ำ** defaults to **ข้าม** (skip): existing files are left alone. **เขียนทับ (คงสิทธิ์เดิม)** replaces them. A replaced file keeps its permissions and, on the server, its owner and group when this account may set them. The choice applies to the next transfer only, then returns to skip so nothing is overwritten by accident.
+- The **งานโอนไฟล์** panel shows progress, size, file count, speed, time left, the current file, and skipped or failed items with reasons. **ยกเลิก** stops a queued or running transfer. The **ไฟล์ SFTP** tab shows how many are unfinished. An upload into the open folder refreshes the listing when it ends.
+
+Transfers run one at a time, in order, over their own SFTP connection, separate from the dashboard, terminals, the SFTP browser and port forwarding, so nothing else slows down. Uploads keep several writes in flight, so latency does not throttle them. Transfers have no deadline. If the connection drops mid-transfer the app reconnects and retries that file once. Every file is written under a hidden temporary name in the destination folder (`.blupanel-….part`) and then moved into place, so a half-written file never replaces a good one. Cancelling or a failed transfer removes the temporary file; one is left only if the app is killed mid-transfer. Links and special files inside uploaded or downloaded folders are skipped and listed in the details. One transfer accepts up to 50,000 items. Switching hosts, disconnecting or closing the app cancels unfinished transfers, after a confirmation while any remain.
 
 ## File and configuration editor
 

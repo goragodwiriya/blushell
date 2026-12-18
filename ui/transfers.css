@@ -1,0 +1,32 @@
+.transferBar{flex-wrap:wrap}
+.transferBar .spacer{flex:1}
+.conflict{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.conflict select{font:inherit;font-size:13px;color:#172943;background:#fff;border:1px solid #d8e1ee;border-radius:8px;padding:6px 8px}
+.conflict select.danger{border-color:#e08a92;background:#fff3f4;color:#a3242f}
+#transferCount{font-size:11px;border-radius:10px;padding:0 6px;color:white;background:var(--blue);min-width:18px}
+#transferCount:empty{display:none}
+#transferPanel{margin-top:12px;padding:14px 18px}
+.transferHead{display:flex;align-items:baseline;gap:12px}
+.transferHead h3{margin:0;font-size:16px}
+.transferHead .linkButton{margin-left:auto;font-size:13px}
+#transferList{display:grid;gap:10px;margin-top:10px;max-height:340px;overflow:auto}
+.transferRow{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.transferTitle{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.transferTitle b{overflow-wrap:anywhere}
+.transferDir{font-weight:700;color:var(--blue)}
+.transferPath{font-size:12px;overflow-wrap:anywhere}
+.transferFlag{font-size:11px;color:#a3242f;background:#ffedef;border-radius:10px;padding:0 7px}
+.transferState{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}
+.transferRow.done .transferState{color:#088363}
+.transferRow.failed .transferState{color:#b8323d}
+.transferProgress{height:7px;border-radius:4px;background:#edf1f7;margin:8px 0 6px;overflow:hidden}
+.transferProgress span{display:block;height:100%;background:var(--blue);border-radius:4px;transition:width .4s}
+.transferRow.done .transferProgress span{background:#0aa57d}
+.transferRow.failed .transferProgress span{background:#e0a020}
+.transferRow.canceled .transferProgress span{background:#b9c6d8}
+.transferFacts{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.transferCurrent{font:12px/1.5 "DejaVu Sans Mono",Consolas,monospace;color:#41536d;overflow-wrap:anywhere;margin-top:2px}
+.transferErrors{font-size:12px;margin-top:6px}
+.transferErrors summary{cursor:pointer;color:#1758bc}
+.transferErrors ul{margin:6px 0 0;padding-left:18px;max-height:160px;overflow:auto;color:#41536d;user-select:text}
+.transferNote{font-size:12px;margin:10px 0 0}

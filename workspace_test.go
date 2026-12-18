@@ -21,12 +21,28 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if err := os.WriteFile(local, []byte("สวัสดี"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.upload(local, sub); err != nil {
-		t.Fatal(err)
+	upload := func(dir string, overwrite bool, paths ...string) Transfer {
+		t.Helper()
+		if _, err := d.queueUpload(dir, paths, overwrite); err != nil {
+			t.Fatal(err)
+		}
+		return lastTransfer(t, d)
+	}
+	download := func(dir, name, local string, overwrite bool) Transfer {
+		t.Helper()
+		if _, err := d.queueDownload(dir, []string{name}, "", local, overwrite); err != nil {
+			t.Fatal(err)
+		}
+		return lastTransfer(t, d)
+	}
+	if b := upload(sub, false, local); b.State != "done" || b.Files != 1 || b.Moved != int64(len("สวัสดี")) {
+		t.Fatal("upload", b)
 	}
 	session := d.files.current.Load()
-	if _, err := d.upload(local, sub); err == nil {
-		t.Fatal("overwrote existing file")
+	// The same name again is skipped unless overwrite was chosen.
+	os.WriteFile(local, []byte("changed"), 0600)
+	if b := upload(sub, false, local); b.State != "done" || b.Skipped != 1 {
+		t.Fatal("overwrote existing file", b)
 	}
 	if err := d.FileAction("remove", sub, ""); err == nil {
 		t.Fatal("removed non-empty folder")
@@ -36,7 +52,7 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 		t.Fatal("SFTP session dropped after an ordinary error")
 	}
 	folder, err := d.Files(sub)
-	if err != nil || len(folder.Entries) != 1 || folder.Entries[0].Name != name {
+	if err != nil || len(folder.Entries) != 1 || folder.Entries[0].Name != name || folder.Entries[0].Mode != "-rw-------" {
 		t.Fatal(err, folder)
 	}
 	remote := sub + "/" + name
@@ -53,11 +69,35 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if err = d.FileAction("chmod", remote, "640"); err != nil {
 		t.Fatal(err)
 	}
-	if err = d.download(remote, local); err == nil {
-		t.Fatal("overwrote local file")
+	// Overwriting replaces the content and keeps the replaced file's mode.
+	replacement := filepath.Join(t.TempDir(), "copy")
+	os.WriteFile(replacement, []byte("ใหม่"), 0600)
+	if b := upload(sub, true, replacement); b.State != "done" || b.Skipped != 0 {
+		t.Fatal("overwrite", b)
 	}
-	if err = d.download(remote, dir+"/copy"); err != nil {
-		t.Fatal(err)
+	if text, _ := d.ReadText(remote); text != "ใหม่" {
+		t.Fatal("overwrite content", text)
+	}
+	if folder, _ = d.Files(sub); len(folder.Entries) != 1 || folder.Entries[0].Mode != "-rw-r-----" {
+		t.Fatal("overwrite mode", folder)
+	}
+	if b := download(sub, "copy", local, false); b.Skipped != 1 {
+		t.Fatal("overwrote local file", b)
+	}
+	if b, _ := os.ReadFile(local); string(b) != "changed" {
+		t.Fatal("local file changed")
+	}
+	if b := download(sub, "copy", dir+"/copy", false); b.State != "done" || b.Skipped != 0 {
+		t.Fatal("download", b)
+	}
+	if b, _ := os.ReadFile(dir + "/copy"); string(b) != "ใหม่" {
+		t.Fatal("downloaded content", string(b))
+	}
+	if b := download(sub, "copy", local, true); b.State != "done" {
+		t.Fatal("local overwrite", b)
+	}
+	if b, _ := os.ReadFile(local); string(b) != "ใหม่" {
+		t.Fatal("local overwrite content", string(b))
 	}
 	if err = d.FileAction("remove", remote, ""); err != nil {
 		t.Fatal(err)
@@ -67,11 +107,11 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	rand.Read(blob)
 	bulk := filepath.Join(dir, "bulk.bin")
 	os.WriteFile(bulk, blob, 0600)
-	if _, err := d.upload(bulk, sub); err != nil {
-		t.Fatal(err)
+	if b := upload(sub, false, bulk); b.State != "done" || b.Moved != int64(len(blob)) || b.Done != b.Bytes {
+		t.Fatal("bulk upload", b)
 	}
-	if err = d.download(sub+"/bulk.bin", dir+"/bulk.back"); err != nil {
-		t.Fatal(err)
+	if b := download(sub, "bulk.bin", dir+"/bulk.back", false); b.State != "done" {
+		t.Fatal("bulk download", b)
 	}
 	if back, _ := os.ReadFile(dir + "/bulk.back"); !bytes.Equal(back, blob) {
 		t.Fatal("transferred file differs")
@@ -83,8 +123,8 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if err := os.WriteFile(local, []byte(large), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.upload(local, sub); err != nil {
-		t.Fatal(err)
+	if b := upload(sub, false, local); b.State != "done" {
+		t.Fatal(b)
 	}
 	if text, err := d.ReadText(sub + "/" + name); err != nil || !strings.Contains(text, "256 KiB") || strings.ContainsRune(text, '�') {
 		t.Fatal("truncated UTF-8 preview", err)

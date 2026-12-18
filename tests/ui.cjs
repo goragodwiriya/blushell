@@ -22,6 +22,9 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     {Name:'www-data',UID:33,GID:33,Groups:'www-data',Home:'/var/www',Shell:'/usr/sbin/nologin'},
     {Name:'deploy',UID:1001,GID:1001,Groups:'deploy',Home:'/home/deploy',Shell:'/bin/bash'}]};
    const t=1797589200000000;
+   window.batches=[];window.transferCalls=[];
+   window.addBatch=o=>window.batches.push({ID:window.batches.length+1,Upload:false,Label:'',From:'',To:'',Overwrite:false,State:'queued',Files:0,Finished:0,Skipped:0,Failed:0,
+     Bytes:0,Done:0,Moved:0,Current:'',Errors:[],Started:0,Ended:0,...o});
    window.runtime={ClipboardGetText:async()=>window.clipText,ClipboardSetText:async value=>window.clipText=value};
    window.go={main:{Desktop:{
     Operations:async()=>[
@@ -44,6 +47,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     },
     EditorVersion:async()=>window.backup,
     Files:async dir=>{
+      window.fileReads=(window.fileReads||0)+1;
       if(dir==='/missing')throw Error('missing directory');
       if(dir==='/big')return {Path:'/big',Total:30000,Entries:Array.from({length:2500},(_,i)=>({Name:'sess_'+i,Regular:true,Mode:'-rw-------',Size:1,Modified:1}))};
       return {Path:dir||'/home/user',Entries:[
@@ -63,6 +67,23 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Inspect:async()=>'pin',
     Profiles:async legacy=>JSON.parse(sessionStorage.getItem('profiles'))||legacy,
     SaveProfiles:async list=>sessionStorage.setItem('profiles',JSON.stringify(list)),
+    UploadFiles:async(dir,overwrite)=>{window.transferCalls.push(['files',dir,overwrite]);addBatch({Upload:true,Label:'a.txt',To:dir,Overwrite:overwrite,Files:1,Bytes:2048,Current:'a.txt'});return 1;},
+    UploadFolder:async(dir,overwrite)=>{window.transferCalls.push(['folder',dir,overwrite]);addBatch({Upload:true,Label:'site',To:dir,Files:3,Bytes:4096,Fail:true});return 3;},
+    UploadDropped:async(id,dir,overwrite)=>{window.transferCalls.push(['dropped',id,dir,overwrite]);addBatch({Upload:true,Label:'x.txt',To:dir,Files:1,Bytes:10});return 1;},
+    DownloadFile:async(name,overwrite)=>{window.transferCalls.push(['file',name,overwrite]);addBatch({Label:name.split('/').pop(),From:'/',To:'/tmp/x',Files:1,Bytes:512});return true;},
+    DownloadSelected:async(dir,names,overwrite)=>{window.transferCalls.push(['selected',dir,names,overwrite]);addBatch({Label:names.length+' รายการ',From:dir,To:'/home/me/Downloads',Files:2,Bytes:1024});return names.length;},
+    Transfers:async()=>{
+      for(const b of window.batches){
+        if(b.State!=='running'||window.holdTransfer)continue;
+        b.Done=Math.min(b.Bytes,b.Done+b.Bytes/2);b.Moved=b.Done;
+        if(b.Done>=b.Bytes){b.Finished=b.Files;b.State=b.Fail?'failed':'done';b.Ended=Date.now();b.Current='';if(b.Fail){b.Failed=1;b.Errors=['site/a.txt: ไม่มีสิทธิ์'];}}
+      }
+      const next=window.batches.find(b=>b.State==='queued');
+      if(next&&!window.batches.some(b=>b.State==='running')){next.State='running';next.Started=Date.now()-2000;}
+      return window.batches.map(b=>({...b,Errors:[...b.Errors]}));
+    },
+    CancelTransfer:async id=>{const b=window.batches.find(b=>b.ID===id);if(b){b.State='canceled';b.Ended=Date.now();}},
+    ClearTransfers:async()=>{window.batches=window.batches.filter(b=>['queued','running'].includes(b.State));},
     StartTunnel:async spec=>{
       if(spec.listen===1)throw 'เปิดพอร์ต 1 บนเครื่องนี้ไม่ได้ พอร์ตอาจถูกใช้อยู่ หรือต่ำกว่า 1024 ซึ่งต้องใช้สิทธิ์ผู้ดูแล';
       window.tunnelList=window.tunnelList||[];
@@ -635,6 +656,66 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.$eval('#fileRows tr:last-child',r=>r.textContent.includes('sess_2499')),true);
   await page.click('#navBack');
   await page.waitForFunction(()=>document.getElementById('location').value==='/home/user/folder'&&!busy);
+  // Transfer queue: select rows to download, upload with a one-shot overwrite,
+  // progress, failures, cancel, drops and the leave warning.
+  assert.equal(await shown('#transferPanel'),false);
+  assert.equal(await shown('#downloadSelected'),false);
+  await page.click('#fileRows tr:nth-child(1) .pick input');
+  assert.equal(await page.$eval('#downloadSelected',n=>n.textContent),'ดาวน์โหลดที่เลือก (1)');
+  assert.equal(await page.$eval('#selectAll',n=>n.indeterminate),true);
+  await page.click('#selectAll');
+  assert.equal(await page.$eval('#downloadSelected',n=>n.textContent),'ดาวน์โหลดที่เลือก (2)');
+  assert.equal(await page.$$eval('#fileRows tr.picked',r=>r.length),2);
+  await page.click('#downloadSelected');
+  await page.waitForSelector('#transferPanel',{visible:true});
+  assert.deepEqual(await page.evaluate(()=>window.transferCalls.at(-1)),['selected','/home/user/folder',['<b>test</b>','folder'],false]);
+  assert.equal(await shown('#downloadSelected'),false);
+  assert.equal(await page.$$eval('#fileRows tr.picked',r=>r.length),0);
+  assert.match(await page.$eval('#notice',n=>n.textContent),/เพิ่มในคิวโอนไฟล์แล้ว/);
+  await page.waitForFunction(()=>document.querySelector('.transferRow.done'));
+  assert.match(await page.$eval('.transferRow',n=>n.textContent),/↓2 รายการจาก \/home\/user\/folder → \/home\/me\/Downloads.*100% · 1\.0 KiB \/ 1\.0 KiB · ไฟล์ 2\/2/);
+  assert.equal(await page.$eval('#transferCount',n=>n.textContent),'');
+  await page.select('#conflict','overwrite');
+  assert.equal(await page.$eval('#conflict',n=>n.className),'danger');
+  const reads=await page.evaluate(()=>window.fileReads);
+  await page.click('#upload');
+  assert.deepEqual(await page.evaluate(()=>window.transferCalls.at(-1)),['files','/home/user/folder',true]);
+  assert.equal(await page.$eval('#conflict',n=>n.value+n.className),'skip');
+  await page.waitForFunction(()=>document.querySelectorAll('.transferRow.done').length===2);
+  // An upload into the folder on screen lists it again when it ends.
+  await page.waitForFunction(r=>window.fileReads>r,{},reads);
+  assert.match(await page.$eval('.transferRow',n=>n.textContent),/↑a\.txtไปยัง \/home\/user\/folderเขียนทับเสร็จ/);
+  await page.click('#uploadFolder');
+  await page.waitForSelector('.transferRow.failed');
+  assert.match(await page.$eval('.transferRow.failed',n=>n.textContent),/จบแล้ว มีรายการล้มเหลว.*ล้มเหลว 1/);
+  await page.click('.transferRow.failed summary');
+  assert.equal(await page.$eval('.transferRow.failed li',n=>n.textContent),'site/a.txt: ไม่มีสิทธิ์');
+  await page.evaluate(()=>window.holdTransfer=true);
+  await page.click('#fileRows tr:first-child td:last-child button');
+  await page.click('#options button:nth-child(4)');
+  await page.waitForFunction(()=>document.querySelector('.transferRow.running'));
+  assert.deepEqual(await page.evaluate(()=>window.transferCalls.at(-1)),['file','/home/user/folder/<b>test</b>',false]);
+  assert.equal(await page.$eval('.transferRow.failed details',n=>n.open),true);
+  assert.equal(await page.$eval('#transferCount',n=>n.textContent),'1');
+  const leavingFiles=page.evaluate(()=>confirmLeave());leavingFiles.catch(()=>{});
+  await page.waitForSelector('#actionDialog[open]');
+  assert.match(await page.$eval('#explain',n=>n.textContent),/ · งานโอนไฟล์ที่ยังไม่จบ 1 งานจะถูกยกเลิก$/);
+  await page.click('#dismiss');
+  assert.equal(await leavingFiles,false);
+  await page.click('.transferRow.running .linkButton');
+  await page.waitForSelector('.transferRow.canceled');
+  assert.equal(await page.$eval('#transferCount',n=>n.textContent),'');
+  await page.evaluate(()=>window.holdTransfer=false);
+  // A drop names files only; Go keeps the paths and uploads after confirmation.
+  await page.evaluate(()=>{onFileDrop({ID:7,Names:['x.txt'],Count:1});});
+  await page.waitForSelector('#actionDialog[open]');
+  assert.equal(await page.$eval('#explain',n=>n.textContent),'x.txt → /home/user/folder · ชื่อซ้ำจะข้าม');
+  await page.click('#apply');
+  await page.waitForFunction(()=>window.transferCalls.at(-1)[0]==='dropped');
+  assert.deepEqual(await page.evaluate(()=>window.transferCalls.at(-1)),['dropped',7,'/home/user/folder',false]);
+  await page.waitForFunction(()=>!document.querySelector('.transferRow.running,.transferRow.queued'));
+  await page.click('#clearTransfers');
+  await page.waitForSelector('#transferPanel',{hidden:true});
   await page.click('#fileRows tr:first-child td:last-child button');
   await page.click('#options button:nth-child(2)');
   await page.click('#actionBack');
@@ -762,6 +843,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, key passphrase prompt, port forwarding, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
