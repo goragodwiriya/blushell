@@ -31,6 +31,8 @@ function captureView(){
       return {...view,label:'Log'};
     case 'healthPage':
       return {...view,label:'ตรวจสุขภาพ'};
+    case 'tunnelPage':
+      return {...view,label:'ส่งต่อพอร์ต'};
     case 'dbPage':
       return {...view,label:['ฐานข้อมูล',dbName,dbTableName].filter(Boolean).join(' · '),db:dbName,table:dbTableName,mode:dbMode,offset:dbOffset,order:dbOrder,desc:dbDesc};
   }

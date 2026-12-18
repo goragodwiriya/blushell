@@ -98,6 +98,8 @@ type SavedProfile struct {
 	PasswordLogin bool     `json:"passwordLogin"`
 	Direct        bool     `json:"direct"`
 	Customers     []string `json:"customers"`
+	// Opened automatically after each login to this server.
+	Tunnels []TunnelSpec `json:"tunnels,omitempty"`
 }
 
 func profileFile() (string, error) {
@@ -138,8 +140,13 @@ func (d *Desktop) SaveProfiles(list []SavedProfile) error {
 		return err
 	}
 	for _, p := range list {
-		if !p.Target.valid() || p.Fingerprint == "" {
+		if !p.Target.valid() || p.Fingerprint == "" || len(p.Tunnels) > tunnelLimit {
 			return errors.New("ข้อมูลโปรไฟล์ไม่ถูกต้อง")
+		}
+		for _, t := range p.Tunnels {
+			if t.valid() != nil {
+				return errors.New("ข้อมูล Port forwarding ในโปรไฟล์ไม่ถูกต้อง")
+			}
 		}
 	}
 	b, err := json.Marshal(list)

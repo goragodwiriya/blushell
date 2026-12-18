@@ -166,9 +166,24 @@ func TestLocalSSH(t *testing.T) {
 	testReports(t, restarted)
 	testRemoteFiles(t, restarted)
 	testRemoteEditor(t, restarted)
-	testRemoteLogs(t, restarted)
+	proxy := testRemoteTunnels(t, restarted)
+	testRemoteLogs(t, restarted) // Ends with a reset, which must close the tunnel left open.
+	for i := 0; ; i++ {
+		c, err := net.DialTimeout("tcp", proxy, time.Second)
+		if err != nil {
+			break
+		}
+		c.Close()
+		if i == 20 {
+			t.Fatal("reset kept the previous session's tunnel")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	if snap, err := restarted.Login(p, true, "", true, ""); err != nil || !snap.TerminalOnly || restarted.live != nil {
 		t.Fatal("text login", err)
+	}
+	if list := restarted.Tunnels(); len(list) != 0 {
+		t.Fatal("tunnels after login", list)
 	}
 	if len(restarted.files.backups) != 0 {
 		t.Fatal("editor history retained across login")

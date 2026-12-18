@@ -29,8 +29,10 @@ function discard(p){
   if(activeShell===p)selectShell([...shells].at(-1)||null);
 }
 function confirmLeave(){
-  if(![...shells].some(p=>!p.ended))return true;
-  return ask('ออกจากเครื่องนี้','แท็บ Terminal ที่ยังทำงานอยู่จะถูกปิด รวมถึงงานที่ยังไม่ได้บันทึก','ปิดและดำเนินการต่อ');
+  const open=[...shells].some(p=>!p.ended),forwards=runningTunnels();
+  if(!open&&!forwards)return true;
+  const lost=[open&&'แท็บ Terminal ที่ยังทำงานอยู่จะถูกปิด รวมถึงงานที่ยังไม่ได้บันทึก',forwards&&'Port forwarding ที่เปิดอยู่ '+forwards+' รายการจะถูกปิด'];
+  return ask('ออกจากเครื่องนี้',lost.filter(Boolean).join(' · '),'ปิดและดำเนินการต่อ');
 }
 async function closeShell(p){
   if(busy)return;

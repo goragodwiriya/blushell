@@ -224,7 +224,7 @@ async function connect(){
   stopLoop();
   data=snapshot;
   const match=profiles.find(p=>p.Fingerprint===draft.Fingerprint&&address(p.Target)===address(draft.Target));
-  current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey,passwordLogin,direct,customers:match?.customers||[]};
+  current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey,passwordLogin,direct,customers:match?.customers||[],tunnels:match?.tunnels||[]};
   if(remember){
     profiles=profiles.filter(p=>address(p.Target)!==address(current.Target));
     profiles.unshift(current);
@@ -236,6 +236,7 @@ async function connect(){
   if($('dialog').open)$('dialog').close();
   draft=null;
   render();
+  openSavedTunnels();
   if(data.TerminalOnly){
     page('consolePage');
     try{await newTerminal();}catch(e){notify(String(e.message||e));}

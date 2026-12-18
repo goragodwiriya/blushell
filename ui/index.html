@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="logs.css">
 <link rel="stylesheet" href="health.css">
 <link rel="stylesheet" href="database.css">
+<link rel="stylesheet" href="tunnels.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -34,7 +35,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.15.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.16.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -52,7 +53,7 @@
 </section>
 <div id="notice" role="status" hidden></div>
 <nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="healthTab">ตรวจสุขภาพ <span id="healthCount"></span></button><button id="users">บัญชีผู้ใช้</button>
-<button id="hostingTab">โฮสติ้ง</button><button id="dbTab">ฐานข้อมูล</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<button id="hostingTab">โฮสติ้ง</button><button id="dbTab">ฐานข้อมูล</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="tunnelTab">ส่งต่อพอร์ต <span id="tunnelCount"></span></button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
 <section id="hostingPage" hidden>
 <div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
 <div class="hostingLayout">
@@ -168,6 +169,25 @@
 </div>
 <div id="logOutput" tabindex="0" role="log" aria-label="บรรทัด Log"></div>
 <div class="foot"><span id="logStatus" role="status"></span><span>อ่านอย่างเดียว · เวลาแสดงตามเครื่องนี้</span></div>
+</section>
+<section id="tunnelPage" hidden>
+<div class="bar tunnelBar"><h2>ส่งต่อพอร์ต (SSH Tunnels)</h2><span class="muted">ใช้การเชื่อมต่อ SSH แยกของตัวเอง · เปิดเฉพาะที่ 127.0.0.1</span></div>
+<form class="panel tunnelForm" id="tunnelForm">
+<label class="tunnelKind">ชนิด<select id="tunnelKind">
+<option value="L">Local (-L) · พอร์ตบนเครื่องนี้ → ปลายทางฝั่งเซิร์ฟเวอร์</option>
+<option value="R">Remote (-R) · พอร์ตบนเซิร์ฟเวอร์ → ปลายทางฝั่งเครื่องนี้</option>
+<option value="D">Dynamic (-D) · SOCKS5 proxy บนเครื่องนี้</option>
+</select></label>
+<label>พอร์ตต้นทาง<input id="tunnelListen" type="number" min="0" max="65535" placeholder="ว่าง = เลือกให้"></label>
+<label id="tunnelHostRow">ปลายทาง<input id="tunnelHost" value="127.0.0.1" maxlength="253" autocomplete="off" spellcheck="false"></label>
+<label id="tunnelPortRow">พอร์ตปลายทาง<input id="tunnelPort" type="number" min="1" max="65535"></label>
+<div class="tunnelPresets" id="tunnelPresets"></div>
+<p id="tunnelHint" class="tunnelHint"></p>
+<div class="tunnelSubmit"><label class="check"><input type="checkbox" id="tunnelSave"> <span id="tunnelSaveLabel">จำในโปรไฟล์ และเปิดให้ทุกครั้งที่เชื่อมต่อเครื่องนี้</span></label>
+<button class="primary" id="tunnelAdd">เปิด Port forwarding</button></div>
+</form>
+<div class="panel tunnelList"><table id="tunnelTable"></table><p id="tunnelNote" class="tunnelNote"></p></div>
+<div class="foot"><span>พอร์ตที่เปิดบน 127.0.0.1 ผู้ใช้คนอื่นบนเครื่องเดียวกันก็เชื่อมต่อได้ · การเปลี่ยนเครื่องหรือตัดการเชื่อมต่อจะปิดทุกรายการ</span></div>
 </section>
 <section id="toolPage" hidden><div class="bar"><h2>เครื่องมือ SSH</h2><span id="toolStatus" class="muted">เลือกงานเพื่อดูตัวอย่างคำสั่ง</span><button id="checkTools" hidden>ตรวจคำสั่งใน PATH</button></div><div id="toolGrid"></div></section>
 <section id="accounts" hidden>
@@ -331,5 +351,6 @@
 <script src="logs.js"></script>
 <script src="health.js"></script>
 <script src="database.js"></script>
+<script src="tunnels.js"></script>
 <script src="app.js"></script>
 </body></html>

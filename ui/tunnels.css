@@ -1,0 +1,28 @@
+#tunnelPage{margin-top:14px}
+#tunnelPage .tunnelBar{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:0;margin-bottom:12px}
+.tunnelBar h2{margin:0}
+.tunnelForm{display:grid;grid-template-columns:minmax(280px,2.2fr) repeat(3,minmax(120px,1fr));gap:12px 14px;align-items:end;padding:16px 20px;margin-bottom:14px}
+.tunnelForm label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.tunnelForm label[hidden]{display:none}
+.tunnelForm select,.tunnelForm input:not([type=checkbox]){font:inherit;font-size:14px;color:#172943;background:#fff;border:1px solid #d8e1ee;border-radius:8px;padding:7px 9px;min-width:0;width:100%}
+.tunnelPresets,.tunnelHint,.tunnelSubmit{grid-column:1/-1}
+.tunnelPresets{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;font-size:13px}
+.tunnelPresets[hidden]{display:none}
+.tunnelHint{margin:0;font-size:13px}
+.tunnelSubmit{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.tunnelSubmit .check{flex-direction:row;align-items:center;gap:7px;color:inherit;font-size:14px}
+.tunnelList{overflow-x:auto}
+#tunnelTable td{vertical-align:top}
+#tunnelTable td:first-child{white-space:nowrap}
+#tunnelTable small{display:block;font-weight:400;font-size:12px}
+.tunnelRoute{user-select:text}
+.tunnelRoute .muted{font-size:13px}
+.tunnelAddress{font:13px/1.6 "DejaVu Sans Mono",Consolas,monospace;white-space:nowrap}
+.tunnelNumbers{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tunnelError{color:#b8323d;font-size:12px;margin-top:6px;max-width:320px}
+.tunnelActions{white-space:nowrap}
+.tunnelActions .linkButton+.linkButton{margin-left:14px}
+.tunnelNote:not(:empty){padding:22px 20px;margin:0;text-align:center}
+#tunnelCount{font-size:11px;border-radius:10px;padding:0 6px;color:white;background:#0aa57d;min-width:18px}
+#tunnelCount:empty{display:none}
+@media(max-width:1080px){.tunnelForm{grid-template-columns:repeat(3,minmax(0,1fr));padding:14px}.tunnelKind{grid-column:1/-1}}

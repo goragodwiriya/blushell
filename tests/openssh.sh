@@ -7,6 +7,7 @@ trap 'if [ -n "${pid:-}" ]; then kill "$pid" || true; fi; rm -rf "$dir"' EXIT
 export BLU_TEST_KEY="$dir/client"
 export BLU_TEST_USER="$(id -un)"
 export BLU_TEST_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+export BLU_TEST_ECHO="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
 ssh-keygen -q -t ed25519 -N '' -f "$dir/host"
 ssh-keygen -q -t ed25519 -N test-only -f "$BLU_TEST_KEY"
 export BLU_TEST_FP="$(ssh-keygen -lf "$dir/host.pub" | cut -d ' ' -f2)"
@@ -29,7 +30,12 @@ KbdInteractiveAuthentication no
 PermitTTY yes
 SetEnv HISTFILE=/dev/null
 Subsystem sftp internal-sftp
-DisableForwarding yes
+# TCP forwarding only, and only to the test's echo port; no agent, X11 or socket forwarding.
+AllowTcpForwarding yes
+PermitOpen 127.0.0.1:$BLU_TEST_ECHO
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+X11Forwarding no
 PermitUserRC no
 PidFile $dir/pid
 END

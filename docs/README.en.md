@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.15.0
+# BluPanel Desktop 0.16.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -61,6 +61,7 @@ Open **เครื่องมือ** before connecting to preview commands. W
 | Databases | Browse MariaDB/MySQL databases, tables, rows and structure with BluHost owners, run read-only SQL or confirmed changes, and back up a database |
 | Health | Check disks, memory, load, failed units, web configuration, certificates, updates, the firewall and web scanners, with fix buttons that preview each command |
 | Logs | Read the whole systemd journal or one unit, kernel messages, BluHost customers’ site and PHP logs and files in /var/log, filter by level and text, follow new lines and save to a file |
+| Port forwarding (ส่งต่อพอร์ต) | Local (-L), remote (-R) and SOCKS5 (-D) forwarding over SSH, optionally saved in the profile to open at every login |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
 Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Ordinary SFTP operations have a two-minute deadline; uploads and downloads have none. Uploads keep several writes in flight, so latency does not throttle them. During a transfer the dashboard, terminals and logs keep working, though the app buttons wait for it to finish. Large folders render 1,000 rows at a time and list at most the first 20,000 entries.
@@ -134,11 +135,25 @@ BluHost keeps website logs inside the customer’s home, not in /var/log: `<home
 
 Accounts outside the adm or systemd-journal groups may see only their own messages; any journalctl hint appears in the status line. The **sudo** option runs `sudo -n`, so the account needs passwordless sudo. Otherwise use **ติดตาม Log** in the tools view or the terminal instead.
 
+## Port forwarding (SSH tunnels)
+
+This replaces PuTTY's Tunnels panel and `ssh -L`, `-R` and `-D`. Open the **ส่งต่อพอร์ต** tab after connecting, in either dashboard or direct terminal mode.
+
+1. Choose a type.
+   - **Local (-L)** listens on 127.0.0.1 on this computer; the server connects onwards to the destination. Destination `127.0.0.1` means the server itself, for example a MariaDB that listens only locally, for HeidiSQL or DBeaver here. Any host the server can reach works too.
+   - **Remote (-R)** listens on 127.0.0.1 on the server; this computer connects onwards. Destination `127.0.0.1` means this computer, for example to let the server reach a development site running here.
+   - **Dynamic (-D)** runs a SOCKS5 proxy on this computer. Point a browser or tool at it and every connection leaves from the server, with names resolved there. Only CONNECT without authentication is supported.
+2. Enter the **source port**, or leave it empty for a free port chosen by the system, then the destination and its port, or click a common preset such as MariaDB / MySQL 3306. Click **เปิด Port forwarding**.
+3. The table shows the address to connect to, the state, open and total connections, and bytes sent and received. **คัดลอกที่อยู่** copies the address. When the server refuses a destination, for example with `AllowTcpForwarding no` or `PermitOpen`, the tunnel stays open and shows the latest reason under its state.
+4. Tick **จำในโปรไฟล์** to open that tunnel automatically at every login to this server, like tunnels saved in a PuTTY session. When a saved tunnel cannot open, the app says so and the table shows why. **ลบ** removes it from the profile.
+
+All tunnels share one SSH connection separate from the dashboard, terminals and SFTP, so pausing or closing those leaves forwards alone. If that connection drops, every tunnel stops and frees its port; **เปิด** reconnects. Switching hosts, disconnecting or closing the app closes all tunnels, after a confirmation while any is open. Ports listen on 127.0.0.1 only, never on the network, but other users of the same computer can connect to them, and other users of the server can connect to remote ports. Do not leave tunnels open to services without authentication. Up to 20 tunnels with 256 simultaneous connections each. Ports below 1024 on Linux need administrator rights.
+
 ## Using the SSH terminal
 
 Select **Terminal** from the dashboard or open directly to bypass Linux reporting. The remote server must allow a PTY. Use **+ Shell** to add tabs and **ขยาย** for a larger view. Try `top` and press `q` to quit. Ctrl+Shift+C and Ctrl+Shift+V copy and paste. Multiline pastes require confirmation.
 
-Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Every connection sends a keepalive every 30 seconds, like OpenSSH `ServerAliveInterval 30`, so NAT and firewalls do not drop idle sessions, and a dead link ends the tab within about two minutes instead of hanging. The terminal ignores OSC 8 links and remote clipboard writes (OSC 52). The dashboard samples every second only on the overview or the multi-server view, every 5 seconds on other views and every 15 seconds while minimized. Password login also answers keyboard-interactive prompts that ask only for the password (PAM servers with PasswordAuthentication off); it never answers other questions such as one-time codes. `.ppk` keys and Pageant work directly, as described under connecting above. MFA/OTP, port forwarding, Serial and Telnet are unavailable.
+Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Every connection sends a keepalive every 30 seconds, like OpenSSH `ServerAliveInterval 30`, so NAT and firewalls do not drop idle sessions, and a dead link ends the tab within about two minutes instead of hanging. The terminal ignores OSC 8 links and remote clipboard writes (OSC 52). The dashboard samples every second only on the overview or the multi-server view, every 5 seconds on other views and every 15 seconds while minimized. Password login also answers keyboard-interactive prompts that ask only for the password (PAM servers with PasswordAuthentication off); it never answers other questions such as one-time codes. `.ppk` keys and Pageant work directly, as described under connecting above. Port forwarding is in the **ส่งต่อพอร์ต** tab. MFA/OTP, Serial and Telnet are unavailable.
 
 ### Colors, shell history and editing
 
@@ -195,6 +210,6 @@ sh tests/mariadb.sh
 node tests/ui.cjs
 ```
 
-The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. When puttygen is installed it also converts the test key to `.ppk` and logs in with that file. Keys in `testdata/keys` are test-only fixtures made with PuTTYgen 0.81 and ssh-keygen for `go test`. Customer tests use sqlite3 with a temporary fixture. `tests/mariadb.sh` starts a throwaway MariaDB as the current user on a private socket, leaves the system database server alone, and skips when mariadbd is not installed. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
+The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. The test sshd allows TCP forwarding only to a test echo port, to check local, remote and SOCKS tunnels and the refusal of other destinations. When puttygen is installed it also converts the test key to `.ppk` and logs in with that file. Keys in `testdata/keys` are test-only fixtures made with PuTTYgen 0.81 and ssh-keygen for `go test`. Customer tests use sqlite3 with a temporary fixture. `tests/mariadb.sh` starts a throwaway MariaDB as the current user on a private socket, leaves the system database server alone, and skips when mariadbd is not installed. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
 
 Tests exercise PTY startup and resize, a disk usage command, temporary SFTP transfers and file operations, password login against a disposable SSH fixture and UI confirmation without modifying real users or services. The app bundles CodeMirror 5.65.20, jsdiff 8.0.4, xterm.js 6.0.0 and addon-fit 0.11.0 with licenses in `ui/vendor/`.

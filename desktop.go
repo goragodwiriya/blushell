@@ -24,6 +24,7 @@ type Desktop struct {
 	live     *monitor
 	fleet    watchGroup
 	logs     logSession
+	tunnels  tunnelSession
 	epoch    uint64 // Changes on every login reset; stale log transports are refused.
 }
 
@@ -201,6 +202,7 @@ func (d *Desktop) reset() {
 	d.stop()
 	d.shells.closeAll()
 	d.files.abort()
+	d.tunnels.abort()
 	d.auth = nil
 	d.profile = Profile{}
 	d.path = ""

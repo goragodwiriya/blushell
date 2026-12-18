@@ -63,6 +63,15 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Inspect:async()=>'pin',
     Profiles:async legacy=>JSON.parse(sessionStorage.getItem('profiles'))||legacy,
     SaveProfiles:async list=>sessionStorage.setItem('profiles',JSON.stringify(list)),
+    StartTunnel:async spec=>{
+      if(spec.listen===1)throw 'เปิดพอร์ต 1 บนเครื่องนี้ไม่ได้ พอร์ตอาจถูกใช้อยู่ หรือต่ำกว่า 1024 ซึ่งต้องใช้สิทธิ์ผู้ดูแล';
+      window.tunnelList=window.tunnelList||[];
+      const s={ID:(window.tunnelSeq=(window.tunnelSeq||0)+1),Spec:spec,Address:'127.0.0.1:'+(spec.listen||40000+window.tunnelSeq),Running:true,Active:0,Total:0,Sent:0,Received:0,Error:''};
+      window.tunnelList.push(s);
+      return s;
+    },
+    StopTunnel:async id=>{window.tunnelList=window.tunnelList.filter(s=>s.ID!==id);},
+    Tunnels:async()=>(window.tunnelList||[]).map(s=>Object.assign(s,{Active:1,Total:s.Total+1,Sent:s.Sent+2048,Received:s.Received+4096})),
     Pause:async()=>{},
     Accounts:async()=>accounts,
     ReadLog:async q=>{
@@ -185,6 +194,53 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.evaluate(()=>window.proc),undefined);
   assert.equal(await shown('#welcome'),false);
   assert.equal(await shown('#noServers'),false);
+  // Port forwarding: a saved tunnel reopens at login, others last one session.
+  await page.click('#tunnelTab');
+  assert.match(await page.$eval('#tunnelNote',n=>n.textContent),/ยังไม่มี Port forwarding/);
+  assert.equal(await page.$eval('#tunnelSave',n=>n.disabled),false);
+  await page.click('#tunnelPresets .linkButton');
+  assert.equal(await page.$eval('#tunnelPort',n=>n.value),'3306');
+  await page.type('#tunnelListen','13306');
+  await page.click('#tunnelSave');
+  await page.click('#tunnelAdd');
+  await page.waitForSelector('#tunnelTable .badge.active');
+  assert.match(await page.$eval('#tunnelTable',n=>n.textContent),/Localบันทึกในโปรไฟล์เครื่องนี้ 127\.0\.0\.1:13306→ 127\.0\.0\.1:3306 ผ่านเซิร์ฟเวอร์/);
+  assert.equal(await page.$eval('#tunnelCount',n=>n.textContent),'1');
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.profiles)[0].tunnels),[{kind:'L',listen:13306,host:'127.0.0.1',port:3306}]);
+  assert.equal(await page.$eval('#tunnelSave',n=>n.checked),true);
+  await page.click('#tunnelSave');
+  await page.select('#tunnelKind','D');
+  assert.equal(await shown('#tunnelHostRow'),false);
+  assert.match(await page.$eval('#tunnelHint',n=>n.textContent),/SOCKS5/);
+  await page.click('#tunnelAdd');
+  await page.waitForFunction(()=>document.querySelectorAll('#tunnelTable .badge.active').length===2);
+  assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.profiles)[0].tunnels.length),1);
+  await page.type('#tunnelListen','1');
+  await page.click('#tunnelAdd');
+  await page.waitForFunction(()=>document.querySelector('#notice').textContent.startsWith('เปิดพอร์ต 1'));
+  assert.equal(await page.$$eval('#tunnelTable tr',r=>r.length),3);
+  await page.waitForFunction(()=>/ใช้งาน 1รวม \d+ ครั้ง/.test(document.querySelector('#tunnelTable').textContent),{timeout:5000});
+  assert.match(await page.$eval('#tunnelTable',n=>n.textContent),/ส่ง \d+\.\d KiBรับ \d+\.\d KiB/);
+  await page.click('#tunnelTable tr:nth-child(3) .linkButton');
+  assert.equal(await page.evaluate(()=>window.clipText),'127.0.0.1:40002');
+  // Leaving the server warns about open forwards as it does about terminals.
+  const leaving=page.evaluate(()=>confirmLeave());
+  await page.waitForSelector('#actionDialog[open]');
+  assert.equal(await page.$eval('#explain',n=>n.textContent),'Port forwarding ที่เปิดอยู่ 2 รายการจะถูกปิด');
+  await page.click('#dismiss');
+  assert.equal(await leaving,false);
+  // The next login reopens only the saved tunnel.
+  await page.evaluate(async()=>{resetTunnels();window.tunnelList=[];await openSavedTunnels();});
+  assert.equal(await page.$$eval('#tunnelTable .badge.active',r=>r.length),1);
+  await page.click('#tunnelTable tr:nth-child(2) .tunnelActions .linkButton:nth-child(2)');
+  await page.waitForSelector('#tunnelTable .badge:not(.active):not(.failed)');
+  assert.equal(await page.$eval('#tunnelCount',n=>n.textContent),'');
+  await page.click('#tunnelTable tr:nth-child(2) .tunnelActions .linkButton:last-child');
+  await page.waitForSelector('#actionDialog[open]');
+  await page.click('#apply');
+  await page.waitForFunction(()=>!document.querySelector('#tunnelTable tr'));
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.profiles)[0].tunnels),[]);
+  assert.equal(await page.evaluate(()=>window.tunnelList.length),0);
   // Log viewer: journal, client-side filter, follow by cursor, files and save.
   await page.click('#logTab');
   await page.waitForSelector('#logOutput .logLine.lv3');
@@ -706,6 +762,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, key passphrase prompt, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, key passphrase prompt, port forwarding, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

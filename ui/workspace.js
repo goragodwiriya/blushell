@@ -1,5 +1,5 @@
 'use strict';
-const sections={overview:'dashboard',healthTab:'healthPage',users:'accounts',hostingTab:'hostingPage',dbTab:'dbPage',fileTab:'filePage',logTab:'logPage',toolTab:'toolPage',termTab:'consolePage'};
+const sections={overview:'dashboard',healthTab:'healthPage',users:'accounts',hostingTab:'hostingPage',dbTab:'dbPage',fileTab:'filePage',logTab:'logPage',tunnelTab:'tunnelPage',toolTab:'toolPage',termTab:'consolePage'};
 let folderPath='',modalDone=null;
 function syncTerminalLayout(){
   const wide=document.body.classList.contains('wideTerminal');
@@ -14,6 +14,7 @@ function page(section,record=true){
   if(changed)document.querySelector('main').scrollTop=0;
   if(section!=='consolePage')document.body.classList.remove('wideTerminal');
   if(section!=='logPage')stopFollow();
+  if(changed&&section==='tunnelPage')refreshTunnels();
   if(changed&&section==='dashboard')wakeLoop();
   for(const [tab,body] of Object.entries(sections)){
     $(body).hidden=body!==section;
@@ -21,7 +22,7 @@ function page(section,record=true){
   }
   $('overview').hidden=!!data.TerminalOnly;
   $('users').hidden=!current||!!data.TerminalOnly;
-  $('healthTab').hidden=$('dbTab').hidden=$('fileTab').hidden=$('logTab').hidden=$('termTab').hidden=!current;
+  $('healthTab').hidden=$('dbTab').hidden=$('fileTab').hidden=$('logTab').hidden=$('tunnelTab').hidden=$('termTab').hidden=!current;
   $('newUser').hidden=!current;
   $('refresh').hidden=!current||!['accounts','dashboard','filePage'].includes(section);
   syncTerminalLayout();
@@ -41,6 +42,7 @@ function clearWorkspace(){
   resetLogs();
   resetHealth();
   resetDatabase();
+  resetTunnels();
   folderPath='';$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
   $('preview').textContent='';
   document.body.classList.remove('wideTerminal');
@@ -177,6 +179,7 @@ function wireWorkspace(){
   wireLogs();
   wireHealth();
   wireDatabase();
+  wireTunnels();
   async function createUser(value=''){
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});
     if(name)action('สร้างบัญชี '+name,'create-user',name,null,()=>createUser(name));
