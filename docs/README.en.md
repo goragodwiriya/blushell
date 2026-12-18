@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.5.0
+# BluPanel Desktop 0.6.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one Linux server over SSH. No remote agent, PHP or web panel installation is required.
 
@@ -47,6 +47,21 @@ Review the host and command before clicking **เรียกคำสั่ง*
 Select **Terminal** from the dashboard or open directly to bypass Linux reporting. The remote server must allow a PTY. Use **+ Shell** to add tabs and **ขยาย** for a larger view. Try `top` and press `q` to quit. Ctrl+Shift+C and Ctrl+Shift+V copy and paste. Multiline pastes require confirmation.
 
 Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. The app manages one server at a time. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Direct PPK support, keyboard-interactive/MFA, port forwarding, Serial and Telnet are unavailable.
+
+### Colors, shell history and editing
+
+**สีอัตโนมัติ** uses a dark palette and highlights common prompts, command names and status words such as ERROR, WARNING, OK and INFO. Choose **พื้นสว่าง** for a light background or **ANSI เท่านั้น** to disable automatic highlighting. The desktop remembers the theme. Additional colors apply to unstyled text in the normal screen without modifying SSH data.
+
+| Shortcut | Behavior |
+|---|---|
+| ↑ / ↓ | Recall previous or next commands at the shell prompt |
+| Ctrl+R | Search history backwards. In Bash, type a fragment and repeat Ctrl+R to find earlier matches |
+| Ctrl+C | Copy a selection. Without a selection send Ctrl+C to the remote application |
+| Ctrl+V | Paste on the normal screen. The alternate screen forwards this key to applications such as vi |
+| Ctrl+Shift+C / Ctrl+Shift+V | Copy or paste from the desktop clipboard, including on the alternate screen |
+| Ctrl+Shift+E | Open **ร่างคำสั่ง** with the selection. Edit using standard Ctrl+A/X/C/V/Z shortcuts |
+
+History controls use the remote shell and depend on its configuration. The desktop does not record a local keystroke history. **วางใน Terminal** pastes without adding Enter. Confirm multiline or control-character pastes because they may run commands immediately. Closing the editor clears the draft.
 
 ## Live dashboard
 

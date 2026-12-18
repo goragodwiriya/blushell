@@ -9,18 +9,21 @@ function fitCurrent(){
 }
 function selectShell(p){
   activeShell=p;
+  showHistoryKeys();
   for(const item of shells){
     item.node.hidden=item!==p;
     item.tab.classList.toggle('selected',item===p);
   }
   if(p){
     fitCurrent();
+    scheduleColors(p);
     p.tab.scrollIntoView({inline:'nearest',block:'nearest'});
     p.term.focus();
   }else $('shellStatus').textContent='กด + Shell เพื่อเปิด Terminal';
 }
 function discard(p){
   p.disposed=true;
+  clearColors(p);
   shells.delete(p);
   p.term.dispose();p.tab.remove();p.node.remove();
   if(activeShell===p)selectShell([...shells].at(-1)||null);
@@ -64,7 +67,7 @@ async function receive(p){
   p.term.options.disableStdin=true;
   p.term.writeln('\r\n\x1b[90m['+status+']\x1b[0m');
   p.tab.classList.add('ended');
-  if(p===activeShell)fitCurrent();
+  if(p===activeShell){fitCurrent();showHistoryKeys();}
 }
 async function newTerminal(action='',target='',sudo=false,label='Shell'){
   if(!current)throw Error('กรุณาเชื่อมต่อเซิร์ฟเวอร์ก่อน');
@@ -73,13 +76,13 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
   $('screens').append(node);
   const term=new Terminal({
     fontFamily:'"DejaVu Sans Mono",Consolas,monospace',fontSize:14,lineHeight:1.17,
-    cursorBlink:true,scrollback:5000,allowProposedApi:false,
-    theme:{background:'#0d192c',foreground:'#e3ebfd',cursor:'#6af3d2',selectionBackground:'#375791',blue:'#659bff',green:'#65d8ad'}
+    cursorBlink:true,scrollback:5000,allowProposedApi:true,
+    theme:palette(),minimumContrastRatio:4.5
   });
   const fit=new FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(node);
-  const p={node,term,fit,label,tab:element('div',null,'shellTab'),queue:Promise.resolve()};
+  const p={node,term,fit,label,interactive:!action,colors:[],tab:element('div',null,'shellTab'),queue:Promise.resolve()};
   const select=linkButton(label,()=>selectShell(p));
   const close=linkButton('×',()=>closeShell(p));close.title='ปิดแท็บ';
   p.tab.append(select,close);
@@ -88,18 +91,27 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
     p.id=await api.OpenShell(term.cols,term.rows,action,target,sudo);
   }catch(err){discard(p);throw err;}
   p.label=label+' '+p.id;select.textContent=p.label;
+  term.onWriteParsed(()=>scheduleColors(p));
+  term.onScroll(()=>scheduleColors(p));
+  term.buffer.onBufferChange(()=>{if(p===activeShell)showHistoryKeys();scheduleColors(p);});
   term.onData(text=>sendKeys(p,new TextEncoder().encode(text)));
   term.onBinary(s=>sendKeys(p,Uint8Array.from(s,x=>x.charCodeAt(0))));
   term.onResize(({cols,rows})=>{
+    scheduleColors(p);
     if(!p.disposed&&!p.ended)api.ResizeShell(p.id,cols,rows).catch(()=>{});
   });
   term.attachCustomKeyEventHandler(ev=>{
-    if(ev.ctrlKey&&ev.shiftKey&&['KeyC','KeyV'].includes(ev.code)){
-      ev.preventDefault();
-      if(ev.type==='keydown'&&!ev.repeat)(ev.code==='KeyC'?copyText:pasteText)();
-      return false;
-    }
-    return true;
+    if(!ev.ctrlKey||ev.altKey||ev.metaKey||ev.isComposing)return true;
+    const normal=term.buffer.active.type==='normal';
+    let handler;
+    if(ev.code==='KeyC'&&(ev.shiftKey||term.hasSelection()))handler=copyText;
+    else if(ev.code==='KeyV'&&(ev.shiftKey||normal))handler=pasteText;
+    else if(ev.code==='KeyR'&&!ev.shiftKey)handler=()=>term.input('\x12');
+    else if(ev.code==='KeyE'&&ev.shiftKey)handler=openDraft;
+    if(!handler)return true;
+    ev.preventDefault();
+    if(ev.type==='keydown'&&!ev.repeat)handler();
+    return false;
   });
   // Do not allow the remote host to change the desktop clipboard via OSC 52.
   term.parser.registerOscHandler(52,()=>true);
@@ -117,14 +129,14 @@ async function copyText(){
   try{
     if(window.runtime?.ClipboardSetText)await window.runtime.ClipboardSetText(p.term.getSelection());
     else await navigator.clipboard.writeText(p.term.getSelection());
-    notify();p.term.focus();
+    if(p===activeShell&&!p.disposed){notify();p.term.clearSelection();p.term.focus();}
   }catch{notify('คัดลอกไม่ได้');}
 }
 async function safePaste(p,text){
   if(!text||!p||p.ended||p.disposed)return;
   if(text.length>262144){notify('วางได้สูงสุด 256 KiB ต่อครั้ง');return;}
   if(/[\x00-\x1f\x7f]/.test(text)&&!await ask('วางข้อความลง Terminal','มีอักขระควบคุมหรือขึ้นบรรทัดใหม่ อาจทำให้คำสั่งเริ่มทำงานทันที','วางข้อความ'))return;
-  if(p===activeShell&&!p.disposed){p.term.paste(text);p.term.focus();}
+  if(p===activeShell&&!p.disposed&&!p.ended&&!$('consolePage').hidden){p.term.paste(text);p.term.focus();}
 }
 async function pasteText(){
   const p=activeShell;
@@ -133,4 +145,47 @@ async function pasteText(){
     const text=window.runtime?.ClipboardGetText?await window.runtime.ClipboardGetText():await navigator.clipboard.readText();
     await safePaste(p,text);
   }catch{notify('อ่านคลิปบอร์ดไม่ได้ ใช้การวางของระบบแทน');}
+}
+
+// Forward readline keys only. History belongs to the remote shell, and no
+// keystroke log or command collection is maintained in the desktop.
+function showHistoryKeys(){
+  const p=activeShell;
+  $('historyKeys').hidden=!p?.interactive||!p.id||p.ended||p.term.buffer.active.type!=='normal';
+}
+function historyKey(key){
+  const p=activeShell;
+  if(!p?.interactive||!p.id||p.ended||p.term.buffer.active.type!=='normal')return;
+  const prefix=p.term.modes.applicationCursorKeysMode?'\x1bO':'\x1b[';
+  p.term.input(key==='search'?'\x12':prefix+key);
+  p.term.focus();
+}
+let draftShell=null;
+function openDraft(){
+  const p=activeShell;
+  if(!p||p.ended||!p.id||$('draftDialog').open)return;
+  draftShell=p;
+  $('draftTarget').textContent=address(current.Target)+' · '+p.label;
+  $('commandDraft').value=p.term.getSelection();
+  $('draftDialog').showModal();
+  $('commandDraft').focus();
+}
+function wireTerminal(){
+  initColors();
+  $('copy').onclick=copyText;$('paste').onclick=pasteText;
+  $('historyUp').onclick=()=>historyKey('A');
+  $('historyDown').onclick=()=>historyKey('B');
+  $('historySearch').onclick=()=>historyKey('search');
+  $('editCommand').onclick=openDraft;
+  $('draftCancel').onclick=()=>$('draftDialog').close();
+  $('draftDialog').onclose=()=>{
+    $('commandDraft').value='';
+    draftShell=null;
+    if(!$('actionDialog').open)activeShell?.term.focus();
+  };
+  $('draftPaste').onclick=()=>{
+    const text=$('commandDraft').value,p=draftShell;
+    $('draftDialog').close();
+    if(p===activeShell)safePaste(p,text);
+  };
 }

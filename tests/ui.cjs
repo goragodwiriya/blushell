@@ -10,6 +10,8 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.evaluateOnNewDocument(()=>{
+   window.typed=[];
+   window.runtime={ClipboardGetText:async()=>window.clipText,ClipboardSetText:async value=>window.clipText=value};
    window.go={main:{Desktop:{
     Operations:async()=>[
       {Group:'web',Code:'new-proxy',Label:'เพิ่ม Proxy',Fields:'engine domain port',Write:true,Sudo:true},
@@ -24,6 +26,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       if(!cols||!rows)throw Error('bad size');
       window.opened=[...(window.opened||[]),action];return window.opened.length;
     },
+    ShellWrite:async(id,data)=>window.typed.push([id,new TextDecoder().decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0)))]),
     ShellRead:async()=>new Promise(()=>{}),
     CloseShell:async()=>{},
     ResizeShell:async()=>{},
@@ -137,6 +140,56 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.waitForSelector('.xterm',{visible:true});
   await page.click('#newShell');
   await page.waitForFunction(()=>window.opened.length===2);
+  const key=async k=>{
+    await page.keyboard.down('Control');await page.keyboard.press(k);await page.keyboard.up('Control');
+  };
+  const output=async text=>page.evaluate(text=>new Promise(done=>activeShell.term.write(text,done)),text);
+  await output('ops@demo:~$ uname\r\nERROR warning OK info\r\n\x1b[35mERROR\x1b[0m\r\n');
+  await page.waitForFunction(()=>activeShell.colors.length===2);
+  assert.equal(await page.evaluate(()=>activeShell.term.buffer.active.getLine(2).getCell(0).getFgColor()),5);
+  await page.select('#termTheme','light');
+  await page.waitForFunction(()=>activeShell.colors.length===2);
+  await page.select('#termTheme','ansi');
+  assert.equal(await page.evaluate(()=>activeShell.colors.length),0);
+  await page.select('#termTheme','dark');
+  await page.evaluate(()=>activeShell.term.select(0,1,5));
+  await key('c');
+  await page.waitForFunction(()=>window.clipText==='ERROR');
+  assert.equal(await page.evaluate(()=>window.typed.length),0);
+  await key('c');
+  await key('v');
+  await key('r');
+  await page.click('#historyUp');
+  await page.click('#historyDown');
+  await page.click('#historySearch');
+  await page.evaluate(()=>activeShell.queue);
+  assert.deepEqual(await page.evaluate(()=>window.typed),['\x03','ERROR','\x12','\x1b[A','\x1b[B','\x12'].map(s=>[2,s]));
+  await page.click('#editCommand');
+  await page.type('#commandDraft','echo hello');
+  await page.click('#draftPaste');
+  await page.waitForFunction(()=>window.typed.at(-1)[1]==='echo hello');
+  await page.waitForFunction(()=>document.getElementById('commandDraft').value==='');
+  await page.evaluate(()=>window.clipText='echo 1\necho 2');
+  await key('v');
+  await page.waitForSelector('#actionDialog[open]');
+  await page.click('#dismiss');
+  assert.equal(await page.evaluate(()=>window.typed.length),7);
+  await output('\x1b[?1049h');
+  await page.waitForFunction(()=>document.getElementById('historyKeys').hidden);
+  await page.evaluate(()=>activeShell.term.focus());
+  await key('v');
+  await page.waitForFunction(()=>window.typed.at(-1)[1]==='\x16');
+  await output('\x1b[?1049l');
+  await page.waitForFunction(()=>!document.getElementById('historyKeys').hidden);
+  assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('echo hello')),false);
+  // Update the last prompt repeatedly. Earlier status colors must survive.
+  await output('ops@demo:~$ ');
+  for(const letter of 'systemctl'){
+    await output(letter);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+  }
+  await page.waitForFunction(()=>activeShell.colors.length===3);
+  await page.waitForFunction(()=>document.querySelectorAll('.screen:not([hidden]) .xterm-rows>div')[1].querySelector('span')?.style.color==='rgb(255, 135, 143)');
   await page.click('#fileTab');
   await page.waitForSelector('#fileRows button');
   assert.equal(await page.$('#fileRows b'),null);

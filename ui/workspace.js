@@ -162,7 +162,7 @@ function wireWorkspace(){
     if(shells.size)page('consolePage');else run(()=>newTerminal());
   };
   $('newShell').onclick=()=>run(()=>newTerminal());
-  $('copy').onclick=copyText;$('paste').onclick=pasteText;
+  wireTerminal();
   $('expand').onclick=()=>{document.body.classList.toggle('wideTerminal');page('consolePage');};
   new ResizeObserver(fitCurrent).observe($('screens'));
   $('homeDir').onclick=()=>openFiles('');

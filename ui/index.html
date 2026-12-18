@@ -26,7 +26,7 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.5.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.6.0</small></div></div>
 </aside>
 <main>
 <header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
@@ -70,12 +70,31 @@
 <div class="terminalBar">
 <div id="shellTabs"></div>
 <button id="newShell" title="เปิด Terminal ใหม่">+ Shell</button>
-<button id="copy" title="Ctrl+Shift+C">คัดลอก</button>
-<button id="paste" title="Ctrl+Shift+V">วาง</button>
+<select id="termTheme" aria-label="สี Terminal" title="สี Terminal">
+<option value="dark">สีอัตโนมัติ</option><option value="light">พื้นสว่าง</option><option value="ansi">ANSI เท่านั้น</option>
+</select>
+<button id="editCommand" title="แก้ไขข้อความก่อนวาง · Ctrl+Shift+E">ร่างคำสั่ง</button>
+<button id="copy" title="Ctrl+C เมื่อเลือกข้อความ หรือ Ctrl+Shift+C">คัดลอก</button>
+<button id="paste" title="Ctrl+V หรือ Ctrl+Shift+V">วาง</button>
 <button id="expand">ขยาย</button>
 </div>
 <div id="screens"></div>
-<div class="foot"><span id="shellStatus"></span><span>Ctrl+C ส่งสัญญาณหยุด · Ctrl+Shift+C / V คัดลอกและวาง</span></div>
+<div class="foot terminalFoot">
+<span id="shellStatus"></span>
+<div id="historyKeys" hidden>ประวัติ
+<button id="historyUp" aria-label="คำสั่งก่อนหน้า" title="คำสั่งก่อนหน้า">↑</button>
+<button id="historyDown" aria-label="คำสั่งถัดไป" title="คำสั่งถัดไป">↓</button>
+<button id="historySearch" title="ค้นหาประวัติของ Shell ปลายทาง">ค้นหา Ctrl+R</button>
+</div>
+<span>Ctrl+C คัดลอกเมื่อเลือก หรือหยุดงาน · Ctrl+V วาง</span>
+</div>
+<dialog id="draftDialog" aria-labelledby="draftTitle">
+<h2 id="draftTitle">ร่างคำสั่ง</h2>
+<p id="draftTarget"></p>
+<textarea id="commandDraft" rows="8" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="ข้อความที่จะวางใน Terminal" placeholder="พิมพ์หรือวางคำสั่งที่ต้องการแก้ไข"></textarea>
+<p>แก้ไขได้เหมือน Editor · แอปไม่เติม Enter ให้ · ปิดหน้าต่างนี้เพื่อล้างข้อความ</p>
+<footer><button id="draftCancel">ยกเลิก</button><button class="primary" id="draftPaste">วางใน Terminal</button></footer>
+</dialog>
 </section>
 <section id="filePage" hidden>
 <div class="fileBar"><button id="homeDir">Home</button><button id="upDir" aria-label="โฟลเดอร์แม่">↑</button>
@@ -164,6 +183,7 @@
 <script src="vendor/xterm.js"></script>
 <script src="vendor/addon-fit.js"></script>
 <script src="live.js"></script>
+<script src="terminal-colors.js"></script>
 <script src="terminal.js"></script>
 <script src="workspace.js"></script>
 <script src="accounts.js"></script>
