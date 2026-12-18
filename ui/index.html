@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>BluPanel Desktop</title>
+<link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="workspace.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -24,7 +26,7 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH แบบอ่านอย่างเดียว<small>BluPanel Desktop · 0.3.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.4.0</small></div></div>
 </aside>
 <main>
 <header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
@@ -38,9 +40,29 @@
 </div>
 </section>
 <div id="notice" role="status" hidden></div>
-<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="users">บัญชีผู้ใช้</button></nav>
+<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="users">บัญชีผู้ใช้</button>
+<button id="fileTab">ไฟล์ SFTP</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<section id="consolePage" hidden>
+<div class="terminalBar">
+<div id="shellTabs"></div>
+<button id="newShell" title="เปิด Terminal ใหม่">+ Shell</button>
+<button id="copy" title="Ctrl+Shift+C">คัดลอก</button>
+<button id="paste" title="Ctrl+Shift+V">วาง</button>
+<button id="expand">ขยาย</button>
+</div>
+<div id="screens"></div>
+<div class="foot"><span id="shellStatus"></span><span>Ctrl+C ส่งสัญญาณหยุด · Ctrl+Shift+C / V คัดลอกและวาง</span></div>
+</section>
+<section id="filePage" hidden>
+<div class="fileBar"><button id="homeDir">Home</button><button id="upDir" aria-label="โฟลเดอร์แม่">↑</button>
+<input id="location" aria-label="พาธบนเซิร์ฟเวอร์" placeholder="/home"><button id="goDir">ไป</button>
+<button id="mkdir">+ โฟลเดอร์</button><button class="primary" id="upload">อัปโหลด</button></div>
+<div class="panel fileTable"><table><thead><tr><th>ชื่อไฟล์</th><th>ขนาด</th><th>สิทธิ์</th><th>แก้ไขล่าสุด</th><th>จัดการ</th></tr></thead><tbody id="fileRows"></tbody></table></div>
+<div class="foot"><span id="fileStatus"></span><span>อัปโหลดและดาวน์โหลดเป็นไฟล์ใหม่เท่านั้น</span></div>
+</section>
+<section id="toolPage" hidden><div class="bar"><h2>เครื่องมือ SSH</h2><span id="toolStatus" class="muted">เลือกงานเพื่อดูตัวอย่างคำสั่ง</span><button id="checkTools" hidden>ตรวจคำสั่งใน PATH</button></div><div id="toolGrid"></div></section>
 <section id="accounts" hidden>
-<div class="bar"><h2>ผู้ใช้บนเครื่อง <span id="userTotal"></span></h2>
+<div class="bar"><h2>ผู้ใช้บนเครื่อง <span id="userTotal"></span></h2><button id="newUser" hidden>+ บัญชี Linux</button>
 <label class="search"><svg><use href="#search"/></svg><input id="findUser" type="search" placeholder="ชื่อ กลุ่ม หรือ UID" aria-label="ค้นหาผู้ใช้"></label></div>
 <div class="filters" id="accountFilters"></div>
 <p id="source"></p>
@@ -80,7 +102,7 @@
 </main>
 <dialog id="dialog" aria-labelledby="dialogTitle"><form id="connect">
 <h2 id="dialogTitle">เพิ่มเซิร์ฟเวอร์</h2>
-<p>เชื่อมต่อด้วย SSH เพื่ออ่านสถานะ Linux โดยตรง</p>
+<p>เลือกวิธียืนยันตัวตนและโหมดเริ่มต้น</p>
 <fieldset id="target">
 <div class="pair"><label>IP หรือชื่อโฮสต์<input required id="address" placeholder="server.example.com" maxlength="253" autocomplete="off"></label>
 <label>พอร์ต<input required type="number" id="port" min="1" max="65535" value="22"></label></div>
@@ -89,15 +111,29 @@
 <div id="trust" hidden>
 <div class="fingerprint"><strong>SSH Host Key</strong><code id="fingerprint"></code></div>
 <label id="confirmRow"><input type="checkbox" id="confirmed"> ตรวจแล้วว่าตรงกับลายนิ้วมือจากผู้ให้บริการหรือคอนโซลเครื่อง</label>
+<label>การยืนยันตัวตน<select id="method"><option value="key">SSH Private Key</option><option value="password">รหัสผ่านบัญชี SSH</option></select></label>
+<label id="passwordRow" hidden>รหัสผ่าน SSH · ใช้เฉพาะการเชื่อมต่อครั้งนี้<input type="password" id="password" autocomplete="off"></label>
 <button type="button" id="choose"><svg><use href="#lock"/></svg><span id="file">เลือกไฟล์ Private Key</span></button>
 <label id="rememberKeyRow"><input type="checkbox" id="rememberKey" checked> จำตำแหน่งไฟล์กุญแจสำหรับเครื่องนี้</label>
 
 </div>
+<label><input type="checkbox" id="direct"> เปิด Terminal โดยตรง ข้ามการอ่าน Dashboard</label>
 <label class="check" id="rememberRow"><input type="checkbox" id="remember" checked> จำที่อยู่ ผู้ใช้ และลายนิ้วมือบนเครื่องนี้</label>
 <div class="error" id="error" role="alert"></div>
 <footer><button type="button" id="remove" hidden>ลบจากรายการ</button><button type="button" id="cancel">ยกเลิก</button><button type="submit" id="next" class="primary">ตรวจสอบ SSH</button></footer>
 </form></dialog>
+<dialog id="actionDialog"><form id="actionForm">
+<h2 id="actionTitle"></h2><p id="actionHost"></p><div id="options"></div>
+<label id="valueRow" hidden><span id="valueLabel"></span><input id="value" autocomplete="off"></label>
+<label id="adminRow" hidden><input id="admin" type="checkbox"> ใช้ sudo บนเครื่องปลายทาง</label>
+<pre id="preview"></pre><p id="explain"></p>
+<footer><button id="dismiss" type="button">ปิด</button><button id="apply" type="submit" class="primary">ยืนยัน</button></footer>
+</form></dialog>
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
 <script src="live.js"></script>
+<script src="terminal.js"></script>
+<script src="workspace.js"></script>
 <script src="accounts.js"></script>
 <script src="app.js"></script>
 </body></html>

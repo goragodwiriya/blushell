@@ -31,6 +31,7 @@ type Profile struct {
 type Service struct{ Name, State, Detail string }
 type Snapshot struct {
 	Warning                            string
+	TerminalOnly                       bool
 	Hostname, OS, Kernel               string
 	Uptime, Cores                      int64
 	CPU                                float64
@@ -54,7 +55,7 @@ type transport struct {
 }
 
 // Discovery always stops at the server key, before user authentication.
-func handshake(p Profile, key ssh.Signer) (*transport, string, error) {
+func handshake(p Profile, auth ssh.AuthMethod) (*transport, string, error) {
 	t := p.Target
 	if !t.valid() {
 		return nil, "", errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
@@ -68,13 +69,13 @@ func handshake(p Profile, key ssh.Signer) (*transport, string, error) {
 	var seen string
 	config := &ssh.ClientConfig{User: t.User, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		seen = ssh.FingerprintSHA256(k)
-		if key == nil || seen != p.Fingerprint {
+		if auth == nil || seen != p.Fingerprint {
 			return changed
 		}
 		return nil
 	}}
-	if key != nil {
-		config.Auth = []ssh.AuthMethod{ssh.PublicKeys(key)}
+	if auth != nil {
+		config.Auth = []ssh.AuthMethod{auth}
 	}
 	c, ch, requests, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
@@ -85,23 +86,23 @@ func handshake(p Profile, key ssh.Signer) (*transport, string, error) {
 		if seen == "" {
 			return nil, "", errors.New("เจรจา SSH ไม่สำเร็จ ตรวจสอบพอร์ตและการรองรับ SSH")
 		}
-		if key == nil {
+		if auth == nil {
 			return nil, seen, nil
 		}
 		if seen != p.Fingerprint {
 			return nil, "", changed
 		}
-		return nil, "", errors.New("เข้าสู่ระบบ SSH ไม่สำเร็จ ตรวจสอบชื่อผู้ใช้และกุญแจ")
+		return nil, "", errors.New("เข้าสู่ระบบ SSH ไม่สำเร็จ ตรวจสอบชื่อผู้ใช้และวิธียืนยันตัวตน")
 	}
 	return &transport{ssh.NewClient(c, ch, requests), conn}, seen, nil
 }
 
-func readServer(p Profile, key ssh.Signer) (Snapshot, *transport, error) {
+func readServer(p Profile, auth ssh.AuthMethod) (Snapshot, *transport, error) {
 	var empty Snapshot
-	if key == nil || p.Fingerprint == "" {
+	if auth == nil || p.Fingerprint == "" {
 		return empty, nil, errors.New("กรุณาเชื่อมต่อก่อน")
 	}
-	c, _, err := handshake(p, key)
+	c, _, err := handshake(p, auth)
 	if err != nil {
 		return empty, nil, err
 	}

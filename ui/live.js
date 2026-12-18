@@ -3,10 +3,10 @@ let running=false, showProcesses=false, generation=0, timer, pending=false;
 let historyPoints=[], processes=null;
 
 function setMode(){
-  $('mode').textContent=!current?'ข้อมูลตัวอย่าง':running?'สด · SSH':'พักการอัปเดต';
+  $('mode').textContent=!current?'ข้อมูลตัวอย่าง':data.TerminalOnly?'SSH · Terminal':running?'สด · SSH':'พักการอัปเดต';
   $('mode').classList.toggle('online',running);
   $('pause').textContent=running?'พัก':'เริ่ม';
-  $('telemetry').hidden=$('pause').hidden=$('process').hidden=!current;
+  $('telemetry').hidden=$('pause').hidden=$('process').hidden=!current||!!data.TerminalOnly;
 }
 function stopLoop(){
   generation++;
@@ -36,7 +36,7 @@ async function poll(id,force=false){
   pending=true;
   const start=performance.now();
   try{
-    const v=await api.Tick(showProcesses && $('accounts').hidden,force);
+    const v=await api.Tick(showProcesses && !$('dashboard').hidden,force);
     if(id!==generation)return;
     for(const field of ['CPU','Uptime','Memory','MemoryUsed','Swap','SwapUsed','Load']){
       if(v[field]!=null)data[field]=v[field];
@@ -99,7 +99,9 @@ function processList(q,rows){
   for(const proc of processes||[]){
     if(!(proc.Name+' '+proc.PID).toLowerCase().includes(q))continue;
     const row=element('tr');
-    row.append(...[proc.Name,proc.PID,proc.CPU,proc.Memory].map(x=>element('td',x)));
+    const cell=element('td');
+    cell.append(linkButton(proc.Name,()=>processActions(proc)));
+    row.append(cell,...[proc.PID,proc.CPU,proc.Memory].map(x=>element('td',x)));
     rows.append(row);
   }
   $('empty').textContent=rows.children.length?'':processes===null?(running?'กำลังอ่านโปรเซส…':'กดเริ่มเพื่ออ่านโปรเซส'):'ไม่พบโปรเซส';

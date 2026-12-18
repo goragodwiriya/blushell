@@ -18,7 +18,9 @@ type Desktop struct {
 	path     string
 	selected Profile
 	profile  Profile
-	key      ssh.Signer
+	auth     ssh.AuthMethod
+	shells   terminals
+	files    fileSession
 	live     *monitor
 }
 
@@ -77,44 +79,76 @@ func loadKey(path string) (ssh.Signer, error) {
 	return key, nil
 }
 
-func (d *Desktop) Connect(p Profile, rememberPath bool) (Snapshot, error) {
+// Login opens either the Linux dashboard or an interactive SSH-only workspace.
+func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bool) (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.selected != p || d.path == "" {
-		file, err := d.restoreKey(p)
+	var auth ssh.AuthMethod
+	if password != "" {
+		auth = ssh.Password(password)
+		rememberPath = false
+	} else {
+		if d.selected != p || d.path == "" {
+			file, err := d.restoreKey(p)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			if file == "" {
+				return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
+			}
+		}
+		key, err := loadKey(d.path)
 		if err != nil {
 			return Snapshot{}, err
 		}
-		if file == "" {
-			return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
-		}
+		auth = ssh.PublicKeys(key)
 	}
-	key, err := loadKey(d.path)
+	if p.Fingerprint == "" {
+		return Snapshot{}, errors.New("กรุณายืนยัน Host Key")
+	}
+	c, _, err := handshake(p, auth)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	v, conn, err := readServer(p, key)
-	if err == nil {
-		if rememberPath {
-			if saveKeyPath(p, d.path) != nil {
-				v.Warning = "เชื่อมต่อได้ แต่บันทึกตำแหน่งไฟล์ไม่ได้"
-			}
+	var v Snapshot
+	if !direct {
+		v, err = snapshot(c)
+		if err != nil {
+			c.Close()
+			return Snapshot{}, errors.New("SSH เข้าสู่ระบบได้ แต่อ่านข้อมูล Linux ไม่สำเร็จ เลือกเปิด Terminal โดยตรงแล้วลองใหม่")
 		}
-		d.stop()
-		d.live = &monitor{conn: conn}
-		d.key = key
-		d.profile = p
-		d.path = ""
-		d.selected = Profile{}
 	}
-	return v, err
+	if rememberPath && saveKeyPath(p, d.path) != nil {
+		v.Warning = "เชื่อมต่อได้ แต่บันทึกตำแหน่งไฟล์ไม่ได้"
+	}
+	d.reset()
+	d.auth = auth
+	d.profile = p
+	if direct {
+		v.TerminalOnly = true
+		v.Hostname = p.Target.Host
+		d.shells.ready = c
+	} else {
+		d.live = &monitor{conn: c}
+	}
+	return v, nil
+}
+
+func (d *Desktop) reset() {
+	d.stop()
+	d.shells.closeAll()
+	d.files.close()
+	d.auth = nil
+	d.profile = Profile{}
+	d.path = ""
+	d.selected = Profile{}
 }
 
 func (d *Desktop) Refresh() (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.stop()
-	v, c, err := readServer(d.profile, d.key)
+	v, c, err := readServer(d.profile, d.auth)
 	if err == nil {
 		c.Close()
 	}
@@ -124,9 +158,5 @@ func (d *Desktop) Refresh() (Snapshot, error) {
 func (d *Desktop) Disconnect() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.stop()
-	d.key = nil
-	d.path = ""
-	d.selected = Profile{}
-	d.profile = Profile{}
+	d.reset()
 }

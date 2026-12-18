@@ -61,12 +61,16 @@ function services(){
   const rows=document.querySelector('#dashboard tbody');
   rows.replaceChildren();
   if(showProcesses)return processList(q,rows);
-  for(const s of data.Services){
+  for(const s of data.Services||[]){
     const state=['active','failed'].includes(s.State)?s.State:'other';
     if((filter!=='all'&&filter!==state)||!s.Name.toLowerCase().includes(q))continue;
     const tr=element('tr'),td=element('td');
     td.append(element('span',s.State,'badge '+state));
-    tr.append(element('td',s.Name.replace(/\.service$/,'')),td,element('td',s.Detail));
+    const cell=element('td');
+    const title=s.Name.replace(/\.service$/,'');
+    if(current)cell.append(linkButton(title,()=>serviceActions(s.Name)));
+    else cell.textContent=title;
+    tr.append(cell,td,element('td',s.Detail));
     rows.append(tr);
   }
   $('empty').textContent=!data.Systemd?'อ่านข้อมูล systemd ไม่ได้':rows.children.length?'':'ไม่พบบริการ';
@@ -75,11 +79,10 @@ function services(){
 function render(reset=true){
   const t=current?.Target;
   $('crumb').textContent=t?.Host||'web-01';
-  $('mode').textContent=current?'SSH · อ่านอย่างเดียว':'ข้อมูลตัวอย่าง';
   $('host').textContent=data.Hostname;
   $('sub').textContent=current?address(t):'ลองสำรวจหน้าจอ หรือเพิ่มเซิร์ฟเวอร์เพื่อดูข้อมูลจริง';
   $('disconnect').hidden=$('refresh').hidden=!current;
-  readings();
+  if(!data.TerminalOnly)readings();
   setMode();
   $('count').textContent=data.Systemd?data.Services.length:'–';
   if(reset){resetAccounts();filter='all';tab(false);}else services();
@@ -115,7 +118,7 @@ function readings(){
 }
 function showTrust(saved){
   $('target').disabled=true;
-  $('trust').hidden=false;
+  $('trust').hidden=false;updateAuth();
   $('fingerprint').textContent=draft.Fingerprint;
   $('confirmed').required=!saved;
   $('confirmRow').hidden=saved;
@@ -123,6 +126,7 @@ function showTrust(saved){
 }
 async function restoreKey(p){
   $('rememberKey').checked=p.rememberKey!==false;
+  if(p.passwordLogin)return;
   const file=await api.SavedKey(p);
   if(file){
     picked=true;
@@ -138,6 +142,7 @@ function openForm(p,quick=false){
   $('trust').hidden=true;$('remove').hidden=!p;$('rememberRow').hidden=!!p;
   $('next').textContent='ตรวจสอบ SSH';
   if(p){
+    $('method').value=p.passwordLogin?'password':'key';$('direct').checked=!!p.direct;
     $('address').value=p.Target.Host;$('user').value=p.Target.User;$('port').value=p.Target.Port;
     showTrust(true);
   }
@@ -167,7 +172,7 @@ async function run(action,modal=false){
     await action();
   } catch(err) {
     if(modal)$('error').textContent=String(err.message||err);
-    else notify('แสดงข้อมูลครั้งล่าสุด · '+String(err.message||err));
+    else notify(String(err.message||err));
   } finally {lock(false);}
 }
 $('connect').onsubmit=e=>{
@@ -184,20 +189,26 @@ $('connect').onsubmit=e=>{
       draft={Target:t,Fingerprint:fp};
       showTrust(!!existing);
       const saved=profiles.find(p=>address(p.Target)===address(t));
-      if(saved)await restoreKey(saved);
+      if(saved){$('method').value=saved.passwordLogin?'password':'key';updateAuth();await restoreKey(saved);}
       return;
     }
-    if(!picked)throw Error('กรุณาเลือกไฟล์ Private Key');
+    if(!picked&&$('method').value==='key')throw Error('กรุณาเลือกไฟล์ Private Key');
     await connect();
   },true);
 };
 async function connect(){
-  const remember=$('remember').checked,rememberKey=remember&&$('rememberKey').checked;
-  const snapshot=await api.Connect(draft,rememberKey);
+  const passwordLogin=$('method').value==='password',direct=$('direct').checked;
+  const remember=$('remember').checked,rememberKey=!passwordLogin&&remember&&$('rememberKey').checked;
+  if(passwordLogin&&!$('password').value)throw Error('กรุณากรอกรหัสผ่าน SSH');
+  if(!await confirmLeave())return;
+  const password=passwordLogin?$('password').value:'';
+  $('password').value='';
+  const snapshot=await api.Login(draft,rememberKey,password,direct);
+  clearWorkspace();
   stopLoop();
   data=snapshot;
   const match=profiles.find(p=>p.Fingerprint===draft.Fingerprint&&address(p.Target)===address(draft.Target));
-  current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey,customers:match?.customers||[]};
+  current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey,passwordLogin,direct,customers:match?.customers||[]};
   if(remember){
     profiles=profiles.filter(p=>address(p.Target)!==address(current.Target));
     profiles.unshift(current);
@@ -208,16 +219,27 @@ async function connect(){
   }
   if($('dialog').open)$('dialog').close();
   draft=null;
-  render();startLoop(true);
+  render();
+  if(data.TerminalOnly){
+    page('consolePage');
+    try{await newTerminal();}catch(e){notify(String(e.message||e));}
+  }else startLoop(true);
   if(data.Warning)notify(data.Warning);
 }
-$('remember').onchange=()=>{$('rememberKeyRow').hidden=!$('remember').checked;};
+function updateAuth(){
+  const password=$('method').value==='password';
+  $('passwordRow').hidden=!password;
+  $('choose').hidden=password;
+  $('rememberKeyRow').hidden=password||!$('remember').checked;
+  if(!password)$('password').value='';
+}
+$('method').onchange=$('remember').onchange=updateAuth;
 $('choose').onclick=()=>run(async()=>{
   const file=await api.ChooseKey(draft);
   if(file){picked=true;$('file').textContent=file;}
 },true);
 $('dialog').oncancel=e=>{if(busy)e.preventDefault();};
-$('dialog').onclose=()=>{draft=null;};
+$('dialog').onclose=()=>{draft=null;$('password').value='';};
 $('cancel').onclick=()=>$('dialog').close();
 $('add').onclick=()=>openForm();
 $('pause').onclick=()=>run(async()=>{
@@ -226,20 +248,24 @@ $('pause').onclick=()=>run(async()=>{
 });
 $('refresh').onclick=()=>{
   if(!$('accounts').hidden)return showAccounts();
+  if(!$('filePage').hidden)return openFiles(folderPath);
   if(running){clearTimeout(timer);poll(++generation,true);}
   else run(async()=>{data=await api.Refresh();data.Receive=data.Transmit=null;processes=null;drawTelemetry();render(false);});
 };
 $('process').onclick=()=>tab(true);
 $('units').onclick=()=>tab(false);
 async function disconnect(){
+  if(!await confirmLeave())return false;
+  clearWorkspace();
   stopLoop();
   await api?.Disconnect();
-  current=null;data=sample;notify();render();
+  current=null;data=sample;notify();render();return true;
 }
 $('disconnect').onclick=$('demo').onclick=()=>run(disconnect);
 $('remove').onclick=()=>run(async()=>{
+  if(!await ask('ลบโปรไฟล์',address(draft.Target)+' · ไฟล์กุญแจต้นฉบับจะยังอยู่','ลบโปรไฟล์'))return;
+  if(current&&address(current.Target)===address(draft.Target)&&!await disconnect())return;
   await api.ForgetKey(draft);
-  if(current&&address(current.Target)===address(draft.Target))await disconnect();
   profiles=profiles.filter(p=>p!==draft);await save();sidebar();$('dialog').close();
 },true);
 $('query').oninput=services;
@@ -247,5 +273,6 @@ for(const b of document.querySelectorAll('[data-state]'))b.onclick=()=>{filter=b
 $('users').onclick=showAccounts;
 $('overview').onclick=()=>viewAccounts(false);
 $('findUser').oninput=renderAccounts;
+wireWorkspace();
 render();
 loadProfiles();

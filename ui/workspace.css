@@ -1,0 +1,48 @@
+.views{overflow-x:auto;gap:20px}
+.views button{white-space:nowrap}
+#termTab{margin-left:auto;color:#1256ce;font-family:monospace}
+.linkButton{font-size:14px;font-weight:550;border:none;padding:0;background:none;color:#1758bc;text-align:left;overflow-wrap:anywhere}
+.linkButton:hover{color:#104299;text-decoration:underline}
+#userDetail .linkButton{display:block;margin-bottom:12px}
+#method{background:white;border:1px solid #d9e2f0;border-radius:7px;padding:8px;margin-top:5px;width:100%;font:inherit;color:inherit}
+#dialog{max-height:96vh;overflow:auto}
+#consolePage,#filePage{margin-top:14px}
+.terminalBar,.fileBar,.foot,#shellTabs,.shellTab{display:flex;align-items:center;gap:7px}
+.terminalBar,.fileBar{margin-bottom:10px}
+.terminalBar>button,.fileBar button{padding:7px 12px;flex:none}
+#shellTabs{flex:1;min-width:0;overflow-x:auto}
+.shellTab{border-radius:8px;background:#e3eaf6;white-space:nowrap;padding:0 6px}
+.shellTab.selected{background:#18355c}
+.shellTab.ended:not(.selected){opacity:.65}
+.shellTab .linkButton{color:#25405e;padding:8px 4px;font-size:13px}
+.shellTab.selected .linkButton{color:#fff}
+#screens{background:#0d192c;color:white;height:calc(100vh - 335px);min-height:315px;border-radius:12px;overflow:hidden;padding:12px}
+.screen,.xterm{height:100%;min-width:0}
+.xterm .xterm-viewport{scrollbar-color:#536b8d #0d192c}
+.foot{justify-content:space-between;padding:8px 1px;color:var(--muted);font-size:12px}
+.wideTerminal{display:block}
+.wideTerminal aside,.wideTerminal header,.wideTerminal .heading,.wideTerminal .views{display:none}
+.wideTerminal .body{padding:0 12px;max-width:none}
+.wideTerminal #screens{height:calc(100vh - 112px)}
+#toolGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:14px}
+.tool{padding:17px}
+.tool h2{font-size:16px;margin-bottom:12px}
+.tool button,#options button{background:#edf4ff;padding:8px 12px;margin:3px;border-radius:7px}
+#actionDialog{width:min(640px,86vw);max-height:90vh;overflow:auto;overflow-wrap:anywhere}
+#actionTitle{font-size:19px}
+#actionHost{margin-bottom:14px}
+#preview{white-space:pre-wrap;max-height:45vh;overflow:auto;user-select:text;color:#c6ebfc;background:#10203b;border-radius:10px;font:14px/1.5 monospace;padding:14px}
+#preview:empty{display:none}
+#explain{margin-top:15px}
+#location{flex:1;border:1px solid #d8e1ee;background:#fff;border-radius:8px;padding:8px 10px}
+.fileTable{max-height:calc(100vh - 350px);min-height:220px;overflow:auto}
+.fileTable th{z-index:1;white-space:nowrap}
+.fileTable tr:hover{background:#f4f8ff}
+.fileTable td{font-size:13px}
+.fileTable td:nth-child(3){font-family:monospace}
+.fileTable td:last-child{white-space:nowrap}
+@media(max-width:1050px){.views{gap:14px}.fileTable td,.fileTable th{padding:10px 7px}.terminalBar>button{padding:7px}}
+#toolPage .bar{padding-inline:0;flex-wrap:wrap}
+#toolGrid [data-available=true]::before{content:'✓ ';color:#007668}
+#toolGrid [data-available=false]{color:#59697d;background:#f1f3f6}
+#toolGrid [data-available=false]::after{content:' · ไม่พบ';font-size:12px}

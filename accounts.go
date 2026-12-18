@@ -23,11 +23,11 @@ type Directory struct {
 	Panel          bool
 }
 
-func (d *Desktop) Accounts() (Directory, error) {
+func (d *Desktop) runReport(script string) ([]byte, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var result Directory
-	if d.key == nil {
+	var result []byte
+	if d.auth == nil {
 		return result, errors.New("กรุณาเชื่อมต่อก่อน")
 	}
 	var c *transport
@@ -35,7 +35,7 @@ func (d *Desktop) Accounts() (Directory, error) {
 		c = d.live.conn
 	} else {
 		var err error
-		c, _, err = handshake(d.profile, d.key)
+		c, _, err = handshake(d.profile, d.auth)
 		if err != nil {
 			return result, err
 		}
@@ -43,9 +43,13 @@ func (d *Desktop) Accounts() (Directory, error) {
 	}
 	c.netConn.SetDeadline(time.Now().Add(10 * time.Second))
 	defer c.netConn.SetDeadline(time.Time{})
-	buf, err := runScript(c, accountScript, 2<<20)
+	return runScript(c, script, 2<<20)
+}
+
+func (d *Desktop) Accounts() (Directory, error) {
+	buf, err := d.runReport(accountScript)
 	if err != nil {
-		return result, errors.New("อ่านรายชื่อบัญชีไม่ได้ ตรวจสอบสิทธิ์อ่าน /etc/passwd และ /etc/group")
+		return Directory{}, errors.New("อ่านรายชื่อบัญชีไม่ได้ ตรวจสอบสิทธิ์อ่าน /etc/passwd และ /etc/group")
 	}
 	return parseAccounts(string(buf))
 }

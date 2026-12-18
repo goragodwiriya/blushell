@@ -19,7 +19,9 @@ AllowUsers $BLU_TEST_USER
 AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
-PermitTTY no
+PermitTTY yes
+SetEnv HISTFILE=/dev/null
+Subsystem sftp internal-sftp
 DisableForwarding yes
 PermitUserRC no
 PidFile $dir/pid
@@ -28,4 +30,4 @@ END
 pid=$!
 sleep 1
 kill -0 "$pid"
-go test -v -count=1 -run TestLocalSSH .
+go test -timeout 45s -v -count=1 -run TestLocalSSH .

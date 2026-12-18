@@ -92,10 +92,12 @@ func (d *Desktop) restoreKey(p Profile) (string, error) {
 }
 
 type SavedProfile struct {
-	Target      Target
-	Fingerprint string
-	RememberKey bool     `json:"rememberKey"`
-	Customers   []string `json:"customers"`
+	Target        Target
+	Fingerprint   string
+	RememberKey   bool     `json:"rememberKey"`
+	PasswordLogin bool     `json:"passwordLogin"`
+	Direct        bool     `json:"direct"`
+	Customers     []string `json:"customers"`
 }
 
 func profileFile() (string, error) {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
@@ -84,12 +85,12 @@ func TestLocalSSH(t *testing.T) {
 		t.Fatal(fp, err)
 	}
 	d.selected = Profile{target, "wrong"}
-	if _, err = d.Connect(d.selected, true); !errors.Is(err, changed) {
+	if _, err = d.Login(d.selected, true, "", false); !errors.Is(err, changed) {
 		t.Fatal(err)
 	}
 	p := Profile{target, fp}
 	d.selected = p
-	if _, err = d.Connect(p, true); err == nil {
+	if _, err = d.Login(p, true, "", false); err == nil {
 		t.Fatal("accepted locked key")
 	}
 	name, _ := keyRecord(p)
@@ -99,7 +100,7 @@ func TestLocalSSH(t *testing.T) {
 	if err = ring.Add(agent.AddedKey{PrivateKey: private}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := d.Connect(p, true)
+	v, err := d.Login(p, true, "", false)
 	if err != nil || v.Hostname == "" || v.Memory == 0 || v.Disk == 0 {
 		t.Fatal("connect", err)
 	}
@@ -133,15 +134,21 @@ func TestLocalSSH(t *testing.T) {
 	}
 	restarted := &Desktop{}
 	defer restarted.Disconnect()
-	if _, err := restarted.Connect(p, true); err != nil {
+	if _, err := restarted.Login(p, true, "", false); err != nil {
 		t.Fatal("direct reconnect", err)
 	}
 	if file, err := restarted.SavedKey(p); err != nil || file != "client" {
 		t.Fatal(file, err)
 	}
-	if _, err := restarted.Connect(p, true); err != nil {
+	if _, err := restarted.Login(p, true, "", false); err != nil {
 		t.Fatal(err)
 	}
+	testReports(t, restarted)
+	testRemoteFiles(t, restarted)
+	if snap, err := restarted.Login(p, true, "", true); err != nil || !snap.TerminalOnly || restarted.live != nil {
+		t.Fatal("text login", err)
+	}
+	testRemotePTY(t, restarted)
 	if err := restarted.ForgetKey(p); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +214,7 @@ func TestProfiles(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("AppData", dir)
-	saved := SavedProfile{Target{"host", 22, "ops"}, "pin", true, nil}
+	saved := SavedProfile{Target: Target{"host", 22, "ops"}, Fingerprint: "pin", RememberKey: true}
 	d := &Desktop{}
 	if _, err := d.Profiles([]SavedProfile{saved}); err != nil {
 		t.Fatal(err)
@@ -226,5 +233,68 @@ func TestAccountMapping(t *testing.T) {
 	}
 	if _, err := parseAccounts("BLUUSERS\nU:bad\nEND\n"); err == nil {
 		t.Fatal("incomplete data accepted")
+	}
+}
+
+// A disposable SSH server accepts one password and does not offer any sessions.
+// Direct login must succeed without opening a Linux reporting channel.
+func TestPasswordDirect(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &ssh.ServerConfig{PasswordCallback: func(c ssh.ConnMetadata, b []byte) (*ssh.Permissions, error) {
+		if c.User() == "test" && string(b) == "ephemeral" {
+			return nil, nil
+		}
+		return nil, errors.New("unexpected credentials")
+	}}
+	cfg.AddHostKey(signer)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	done := make(chan error, 1)
+	go func() {
+		socket, err := listener.Accept()
+		if err != nil {
+			done <- err
+			return
+		}
+		defer socket.Close()
+		socket.SetDeadline(time.Now().Add(5 * time.Second))
+		conn, channels, reqs, err := ssh.NewServerConn(socket, cfg)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer conn.Close()
+		go ssh.DiscardRequests(reqs)
+		if ch, ok := <-channels; ok {
+			ch.Reject(ssh.Prohibited, "unexpected session")
+			done <- errors.New("direct mode opened channel")
+			return
+		}
+		done <- nil
+	}()
+	p := Profile{Target{"127.0.0.1", listener.Addr().(*net.TCPAddr).Port, "test"}, ssh.FingerprintSHA256(signer.PublicKey())}
+	d := &Desktop{}
+	defer d.Disconnect()
+	v, err := d.Login(p, true, "ephemeral", true)
+	if err != nil || !v.TerminalOnly || d.auth == nil {
+		t.Fatal(err)
+	}
+	d.Disconnect()
+	if d.auth != nil || d.shells.ready != nil {
+		t.Fatal("session retained")
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

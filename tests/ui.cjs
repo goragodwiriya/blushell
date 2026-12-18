@@ -11,6 +11,16 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   page.on('pageerror',e=>errors.push(e.message));
   await page.evaluateOnNewDocument(()=>{
    window.go={main:{Desktop:{
+    Tools:async()=>{window.probes=(window.probes||0)+1;return {space:true,versions:true};},
+    Preview:async(action,target,admin)=>(admin?'sudo -- ':'')+(action==='space'?'df -hT':action+' '+target),
+    Files:async()=>({Path:'/home/user',Entries:[{Name:'<b>test</b>',Regular:true,Mode:'-rw-------',Size:512,Modified:1}]}),
+    OpenShell:async(cols,rows,action)=>{
+      if(!cols||!rows)throw Error('bad size');
+      window.opened=[...(window.opened||[]),action];return window.opened.length;
+    },
+    ShellRead:async()=>new Promise(()=>{}),
+    CloseShell:async()=>{},
+    ResizeShell:async()=>{},
     Inspect:async()=>'pin',
     Profiles:async legacy=>JSON.parse(sessionStorage.getItem('profiles'))||legacy,
     SaveProfiles:async list=>sessionStorage.setItem('profiles',JSON.stringify(list)),
@@ -25,7 +35,9 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     },
     SavedKey:async()=>sessionStorage.getItem('key')||'',
     ChooseKey:async()=>'id_test',
-    Connect:async(p,remember)=>{
+    Login:async(p,remember,password,direct)=>{
+     if(direct&&password!=='sample-password')throw Error('bad password');
+     if(direct)return {Hostname:'test-host',TerminalOnly:true,Services:null};
      if(remember)sessionStorage.setItem('key','id_test');
      return {...sample,Hostname:'test-host'};
     },
@@ -68,9 +80,42 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.$$eval('#userRows tr',rows=>rows.length),2);
   await page.click('[data-category=regular]');
   await page.type('#findUser','deploy');
-  await page.click('#userDetail button');
+  await page.click('#userDetail button:not(.linkButton)');
   assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.profiles)[0].customers[0]),'1001:deploy');
   await page.click('#overview');
+  await page.click('#toolTab');
+  await page.waitForSelector('[data-tool=space][data-available=true]');
+  assert.equal(await page.$$eval('[data-tool]',list=>list.length),29);
+  assert.equal(await page.$eval('[data-tool=containers]',el=>el.dataset.available),'false');
+  await page.click('[data-tool=space]');
+  await page.waitForFunction(()=>document.getElementById('preview').textContent==='df -hT');
+  assert.equal(await page.evaluate(()=>window.opened),undefined);
+  await page.click('#dismiss');
+  await page.click('#overview');
+  await page.click('#units');
+  await page.click('#dashboard tbody button');
+  await page.click('#options button:nth-child(6)');
+  await page.click('#admin');
+  assert.match(await page.$eval('#preview',n=>n.textContent),/^sudo -- restart nginx.service/);
+  await page.click('#dismiss');
+  assert.equal(await page.evaluate(()=>window.opened),undefined);
+  await page.click('#toolTab');
+  await page.click('[data-tool=space]');
+  await page.click('#apply');
+  await page.waitForSelector('.xterm',{visible:true});
+  await page.click('#newShell');
+  await page.waitForFunction(()=>window.opened.length===2);
+  await page.click('#fileTab');
+  await page.waitForSelector('#fileRows button');
+  assert.equal(await page.$('#fileRows b'),null);
+  await page.click('#termTab');
+  assert.deepEqual(await page.evaluate(()=>window.opened),['space','']);
+  await page.click('#disconnect');
+  await page.click('#dismiss');
+  assert.equal(await page.$$eval('.shellTab',list=>list.length),2);
+  await page.click('#disconnect');
+  await page.click('#apply');
+  await page.waitForSelector('.shellTab',{hidden:true});
   await page.click('#servers .more');
   assert.match(await page.$eval('#file',n=>n.textContent),/id_test/);
 
@@ -83,8 +128,28 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.doesNotMatch(await page.$eval('#file',n=>n.textContent),/id_test/);
   assert.equal(await page.$eval('#rememberKey',n=>n.checked),false);
   await page.click('#remove');
+  await page.click('#apply');
   assert.equal(await page.$eval('#servers',n=>n.childElementCount),0);
+  await page.click('#add');
+  await page.type('#address','shell.test');
+  await page.type('#user','user');
+  await page.click('#direct');
+  await page.click('#next');
+  await page.click('#confirmed');
+  await page.select('#method','password');
+  await page.type('#password','sample-password');
+  await page.click('#next');
+  await page.waitForSelector('.xterm',{visible:true});
+  assert.equal(await page.$eval('#password',n=>n.value),'');
+  assert.equal(await page.$eval('#overview',n=>n.hidden),true);
+  assert.equal(await page.evaluate(()=>running),false);
+  assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('sample-password')),false);
+  assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.profiles)[0].direct),true);
+  await page.click('#toolTab');
+  assert.equal(await page.evaluate(()=>window.probes),undefined);
+  await page.click('#checkTools');
+  assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('Accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('SSH tools, previews, terminal tabs, SFTP, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

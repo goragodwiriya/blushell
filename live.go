@@ -87,11 +87,11 @@ func (m *monitor) start() error {
 func (d *Desktop) Tick(processes, force bool) (Sample, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.key == nil {
+	if d.auth == nil {
 		return Sample{}, errors.New("กรุณาเชื่อมต่อก่อน")
 	}
 	if d.live == nil {
-		c, _, err := handshake(d.profile, d.key)
+		c, _, err := handshake(d.profile, d.auth)
 		if err != nil {
 			return Sample{}, err
 		}
