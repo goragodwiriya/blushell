@@ -151,7 +151,7 @@ func TestLocalSSH(t *testing.T) {
 	if snap, err := restarted.Login(p, true, "", true); err != nil || !snap.TerminalOnly || restarted.live != nil {
 		t.Fatal("text login", err)
 	}
-	if len(restarted.backups) != 0 {
+	if len(restarted.files.backups) != 0 {
 		t.Fatal("editor history retained across login")
 	}
 	testRemotePTY(t, restarted)

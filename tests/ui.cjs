@@ -45,6 +45,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     EditorVersion:async()=>window.backup,
     Files:async dir=>{
       if(dir==='/missing')throw Error('missing directory');
+      if(dir==='/big')return {Path:'/big',Total:30000,Entries:Array.from({length:2500},(_,i)=>({Name:'sess_'+i,Regular:true,Mode:'-rw-------',Size:1,Modified:1}))};
       return {Path:dir||'/home/user',Entries:[
         {Name:'<b>test</b>',Regular:true,Mode:'-rw-------',Size:512,Modified:1},
         {Name:'folder',Directory:true,Mode:'drwx------',Size:512,Modified:1}
@@ -151,6 +152,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.waitForSelector('#servers button');
   await page.click('#servers button');
   await page.waitForFunction(()=>window.ticks>=2);
+  assert.equal(await page.evaluate(()=>pollDelay()),1000);
   assert.equal(await page.$eval('#navBack',b=>b.disabled),true);
   assert.equal(await page.$eval('#readRate',n=>n.textContent),'1.0 KiB/s');
   assert.equal(await page.$eval('#writeRate',n=>n.textContent),'2.0 MiB/s');
@@ -243,6 +245,8 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   // Database manager: browse, sort, page, structure, console and history.
   await page.click('#dbTab');
   await page.waitForSelector('#dbList .dbItem');
+  // The dashboard samples every second only while it can be seen.
+  assert.equal(await page.evaluate(()=>pollDelay()),5000);
   assert.deepEqual(await page.$$eval('#dbList .dbItemName',n=>n.map(x=>x.textContent)),['blog','shop_db','information_schema']);
   assert.match(await page.$eval('#dbStatus',n=>n.textContent),/^MariaDB 10\.11\.14$/);
   assert.equal(await page.$$eval('#dbView .dbGrid',g=>g.length),2);
@@ -533,6 +537,19 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.evaluate(()=>document.getElementById('location').value='/missing');
   await page.click('#goDir');
   assert.equal(await page.$eval('#location',el=>el.value),'/home/user/folder');
+  // A huge folder renders 1,000 rows at a time and says how many exist.
+  await page.evaluate(()=>document.getElementById('location').value='/big');
+  await page.click('#goDir');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/big');
+  assert.equal(await page.$$eval('#fileRows tr',r=>r.length),1001);
+  assert.match(await page.$eval('#fileStatus',n=>n.textContent),/^30,000 รายการ · แสดงได้ 2,500 รายการแรก$/);
+  await page.click('#fileRows .moreRows button');
+  assert.equal(await page.$$eval('#fileRows tr',r=>r.length),2001);
+  await page.click('#fileRows .moreRows button');
+  assert.equal(await page.$$eval('#fileRows tr',r=>r.length),2500);
+  assert.equal(await page.$eval('#fileRows tr:last-child',r=>r.textContent.includes('sess_2499')),true);
+  await page.click('#navBack');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/home/user/folder'&&!busy);
   await page.click('#fileRows tr:first-child td:last-child button');
   await page.click('#options button:nth-child(2)');
   await page.click('#actionBack');

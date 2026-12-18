@@ -6,8 +6,6 @@ import (
 	"os"
 	"testing"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 )
 
 func TestWatchLifecycle(t *testing.T) {
@@ -17,7 +15,7 @@ func TestWatchLifecycle(t *testing.T) {
 	if _, err := d.StartWatch(1, Profile{Target: p.Target}, "test"); err == nil {
 		t.Fatal("empty pin")
 	}
-	if ok, err := d.startWatch(1, p, func() (ssh.AuthMethod, error) { return nil, nil }); ok || err != nil || len(d.fleet.active) != 0 {
+	if ok, err := d.startWatch(1, p, func() (credential, error) { return nil, nil }); ok || err != nil || len(d.fleet.active) != 0 {
 		t.Fatal("picker cancellation", err)
 	}
 	old, ctx, err := d.fleet.reserve(1, p.Target)
@@ -83,12 +81,12 @@ func TestCancelWatchHandshake(t *testing.T) {
 func testRemoteWatches(t *testing.T, d *Desktop, p Profile) {
 	t.Helper()
 	main := d.live
-	choose := func() (ssh.AuthMethod, error) {
+	choose := func() (credential, error) {
 		key, err := loadKey(os.Getenv("BLU_TEST_KEY"))
 		if err != nil {
 			return nil, err
 		}
-		return ssh.PublicKeys(key), nil
+		return keyLogin(key), nil
 	}
 	if _, err := d.startWatch(1, p, choose); err == nil {
 		t.Fatal("extra connection for active host")

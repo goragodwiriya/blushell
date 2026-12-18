@@ -18,10 +18,9 @@ type Desktop struct {
 	path     string
 	selected Profile
 	profile  Profile
-	auth     ssh.AuthMethod
+	auth     credential
 	shells   terminals
 	files    fileSession
-	backups  []editBackup
 	live     *monitor
 	fleet    watchGroup
 	logs     logSession
@@ -110,9 +109,9 @@ func loadKey(path string) (ssh.Signer, error) {
 func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bool) (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var auth ssh.AuthMethod
+	var auth credential
 	if password != "" {
-		auth = ssh.Password(password)
+		auth = passwordLogin(password)
 		rememberPath = false
 	} else {
 		if d.selected != p || d.path == "" {
@@ -128,7 +127,7 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 		if err != nil {
 			return Snapshot{}, err
 		}
-		auth = ssh.PublicKeys(key)
+		auth = keyLogin(key)
 	}
 	if p.Fingerprint == "" {
 		return Snapshot{}, errors.New("กรุณายืนยัน Host Key")
@@ -167,8 +166,7 @@ func (d *Desktop) reset() {
 	d.StopWatches()
 	d.stop()
 	d.shells.closeAll()
-	d.files.close()
-	d.backups = nil
+	d.files.abort()
 	d.auth = nil
 	d.profile = Profile{}
 	d.path = ""

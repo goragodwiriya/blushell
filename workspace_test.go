@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"os"
 	"path/filepath"
@@ -22,11 +24,16 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if _, err := d.upload(local, sub); err != nil {
 		t.Fatal(err)
 	}
+	session := d.files.current.Load()
 	if _, err := d.upload(local, sub); err == nil {
 		t.Fatal("overwrote existing file")
 	}
 	if err := d.FileAction("remove", sub, ""); err == nil {
 		t.Fatal("removed non-empty folder")
+	}
+	// A refused operation keeps the SFTP session instead of reconnecting.
+	if session == nil || d.files.current.Load() != session {
+		t.Fatal("SFTP session dropped after an ordinary error")
 	}
 	folder, err := d.Files(sub)
 	if err != nil || len(folder.Entries) != 1 || folder.Entries[0].Name != name {
@@ -53,6 +60,23 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 		t.Fatal(err)
 	}
 	if err = d.FileAction("remove", remote, ""); err != nil {
+		t.Fatal(err)
+	}
+	// Concurrent writes must still produce the exact bytes, in order.
+	blob := make([]byte, 5<<20+12345)
+	rand.Read(blob)
+	bulk := filepath.Join(dir, "bulk.bin")
+	os.WriteFile(bulk, blob, 0600)
+	if _, err := d.upload(bulk, sub); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.download(sub+"/bulk.bin", dir+"/bulk.back"); err != nil {
+		t.Fatal(err)
+	}
+	if back, _ := os.ReadFile(dir + "/bulk.back"); !bytes.Equal(back, blob) {
+		t.Fatal("transferred file differs")
+	}
+	if err = d.FileAction("remove", sub+"/bulk.bin", ""); err != nil {
 		t.Fatal(err)
 	}
 	large := strings.Repeat("ก", 90000)

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -16,9 +18,15 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+// The SFTP session has its own lock, so a long transfer never holds the
+// workspace lock that the dashboard, terminals and logs need.
 type fileSession struct {
-	conn   *transport
-	client *sftp.Client
+	mu      sync.Mutex
+	epoch   uint64
+	conn    *transport
+	client  *sftp.Client
+	backups []editBackup // editor versions of this login only
+	current atomic.Pointer[transport]
 }
 type Entry struct {
 	Name, Mode               string
@@ -28,42 +36,92 @@ type Entry struct {
 type Folder struct {
 	Path    string
 	Entries []Entry
+	Total   int // entries in the folder; Entries stops at folderLimit
 }
 
-func (f *fileSession) close() {
+const folderLimit = 20000
+
+// clear needs f.mu.
+func (f *fileSession) clear() {
 	if f.conn != nil {
 		f.conn.Close()
 	}
-	*f = fileSession{}
+	f.current.Store(nil)
+	f.conn, f.client, f.backups = nil, nil, nil
+}
+
+// abort ends the session from reset without waiting for a transfer: closing
+// the connection makes the running operation fail at once.
+func (f *fileSession) abort() {
+	if c := f.current.Swap(nil); c != nil {
+		c.Close()
+	}
+	if f.mu.TryLock() {
+		f.clear()
+		f.mu.Unlock()
+	}
 }
 
 // SFTP has a separate transport so pauses and shell exits do not affect it.
+// A transfer has no deadline: keepalives close a dead link instead.
 func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
+	return d.fileSession(false, fn)
+}
+
+func (d *Desktop) withTransfer(fn func(*sftp.Client) error) error {
+	return d.fileSession(true, fn)
+}
+
+func (d *Desktop) fileSession(transfer bool, fn func(*sftp.Client) error) error {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.auth == nil {
+	profile, auth, epoch := d.profile, d.auth, d.epoch
+	d.mu.Unlock()
+	if auth == nil {
 		return offline
 	}
 	f := &d.files
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.epoch != epoch {
+		f.clear()
+		f.epoch = epoch
+	}
 	if f.client == nil {
-		conn, _, err := handshake(d.profile, d.auth)
+		conn, _, err := handshake(profile, auth)
 		if err != nil {
 			return err
 		}
-		client, err := sftp.NewClient(conn.Client)
+		client, err := sftp.NewClient(conn.Client, sftp.UseConcurrentWrites(true))
 		if err != nil {
 			conn.Close()
 			return errors.New("เปิด SFTP ไม่ได้ ตรวจสอบว่า SSH Server อนุญาต SFTP")
 		}
+		d.mu.Lock()
+		stale := d.epoch != epoch
+		d.mu.Unlock()
+		if stale {
+			conn.Close()
+			return offline
+		}
 		f.conn, f.client = conn, client
+		f.current.Store(conn)
 	}
-	f.conn.netConn.SetDeadline(time.Now().Add(2 * time.Minute))
+	if transfer {
+		f.conn.netConn.SetDeadline(time.Time{})
+	} else {
+		f.conn.netConn.SetDeadline(time.Now().Add(2 * time.Minute))
+	}
 	err := fn(f.client)
 	if err != nil {
-		f.close()
-	} else {
-		f.conn.netConn.SetDeadline(time.Time{})
+		// Keep the session after an ordinary refusal such as a missing file;
+		// reconnect only when the link itself no longer answers.
+		f.conn.netConn.SetDeadline(time.Now().Add(15 * time.Second))
+		if _, _, alive := f.conn.SendRequest("keepalive@openssh.com", true, nil); alive != nil {
+			f.clear()
+			return err
+		}
 	}
+	f.conn.netConn.SetDeadline(time.Time{})
 	return err
 }
 func (d *Desktop) Files(dir string) (Folder, error) {
@@ -95,6 +153,11 @@ func (d *Desktop) Files(dir string) (Folder, error) {
 			}
 			return a.Name < b.Name
 		})
+		// A session or cache folder can hold far more names than anyone reads.
+		out.Total = len(out.Entries)
+		if len(out.Entries) > folderLimit {
+			out.Entries = out.Entries[:folderLimit]
+		}
 		return nil
 	})
 	return out, err
@@ -204,7 +267,7 @@ func (d *Desktop) upload(local, dir string) (string, error) {
 		return "", errors.New("ชื่อไฟล์ไม่ถูกต้อง")
 	}
 	target := path.Join(dir, name)
-	err := d.withFiles(func(c *sftp.Client) error {
+	err := d.withTransfer(func(c *sftp.Client) error {
 		info, err := os.Stat(local)
 		if err != nil || !info.Mode().IsRegular() {
 			return errors.New("กรุณาเลือกไฟล์ปกติ")
@@ -248,7 +311,7 @@ func (d *Desktop) Download(name string) (bool, error) {
 	return err == nil, err
 }
 func (d *Desktop) download(name, local string) error {
-	return d.withFiles(func(c *sftp.Client) error {
+	return d.withTransfer(func(c *sftp.Client) error {
 		info, err := c.Lstat(name)
 		if err != nil || !info.Mode().IsRegular() {
 			return errors.New("ดาวน์โหลดได้เฉพาะไฟล์ปกติ")

@@ -55,12 +55,32 @@ type transport struct {
 	netConn net.Conn
 }
 
+// credential is how one login authenticates. A password also answers
+// keyboard-interactive prompts that ask only for the password, as PAM-only
+// servers (PasswordAuthentication no) do and as PuTTY does.
+type credential []ssh.AuthMethod
+
+func passwordLogin(password string) credential {
+	return credential{ssh.Password(password), ssh.KeyboardInteractive(func(_, _ string, questions []string, echos []bool) ([]string, error) {
+		answers := make([]string, len(questions))
+		for i, q := range questions {
+			if echos[i] || !strings.Contains(strings.ToLower(q), "password") {
+				return nil, errors.New("server asks for more than the password")
+			}
+			answers[i] = password
+		}
+		return answers, nil
+	})}
+}
+
+func keyLogin(signer ssh.Signer) credential { return credential{ssh.PublicKeys(signer)} }
+
 // Discovery always stops at the server key, before user authentication.
-func handshake(p Profile, auth ssh.AuthMethod) (*transport, string, error) {
+func handshake(p Profile, auth credential) (*transport, string, error) {
 	return handshakeContext(context.Background(), p, auth)
 }
 
-func handshakeContext(ctx context.Context, p Profile, auth ssh.AuthMethod) (*transport, string, error) {
+func handshakeContext(ctx context.Context, p Profile, auth credential) (*transport, string, error) {
 	t := p.Target
 	if !t.valid() {
 		return nil, "", errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
@@ -83,7 +103,7 @@ func handshakeContext(ctx context.Context, p Profile, auth ssh.AuthMethod) (*tra
 		return nil
 	}}
 	if auth != nil {
-		config.Auth = []ssh.AuthMethod{auth}
+		config.Auth = auth
 	}
 	c, ch, requests, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
@@ -102,10 +122,49 @@ func handshakeContext(ctx context.Context, p Profile, auth ssh.AuthMethod) (*tra
 		}
 		return nil, "", errors.New("เข้าสู่ระบบ SSH ไม่สำเร็จ ตรวจสอบชื่อผู้ใช้และวิธียืนยันตัวตน")
 	}
-	return &transport{ssh.NewClient(c, ch, requests), conn}, seen, nil
+	t2 := &transport{ssh.NewClient(c, ch, requests), conn}
+	go t2.keepAlive(keepAliveEvery, keepAliveWait)
+	return t2, seen, nil
 }
 
-func readServer(p Profile, auth ssh.AuthMethod) (Snapshot, *transport, error) {
+// Like OpenSSH's ServerAliveInterval 30 and ServerAliveCountMax 3: idle
+// sessions survive NAT timeouts, and a dead link is closed within about two
+// minutes, so terminals, transfers and reads end with an error instead of hanging.
+var keepAliveEvery, keepAliveWait = 30 * time.Second, 90 * time.Second
+
+func (t *transport) keepAlive(every, wait time.Duration) {
+	closed := make(chan struct{})
+	go func() { t.Wait(); close(closed) }()
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-closed:
+			return
+		case <-tick.C:
+		}
+		reply := make(chan error, 1)
+		go func() {
+			// Servers answer an unknown request with a failure, which still proves the link works.
+			_, _, err := t.SendRequest("keepalive@openssh.com", true, nil)
+			reply <- err
+		}()
+		select {
+		case <-closed:
+			return
+		case err := <-reply:
+			if err != nil {
+				t.Close()
+				return
+			}
+		case <-time.After(wait):
+			t.Close()
+			return
+		}
+	}
+}
+
+func readServer(p Profile, auth credential) (Snapshot, *transport, error) {
 	var empty Snapshot
 	if auth == nil || p.Fingerprint == "" {
 		return empty, nil, errors.New("กรุณาเชื่อมต่อก่อน")

@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"golang.org/x/crypto/ssh"
 )
 
 const watchLimit = 3
@@ -56,9 +55,9 @@ func (g *watchGroup) reserve(id int, target Target) (*serverWatch, context.Conte
 // An empty password requests a fresh native file choice, never a saved path.
 // Cancellation in the chooser returns false without disturbing the main login.
 func (d *Desktop) StartWatch(id int, p Profile, password string) (bool, error) {
-	return d.startWatch(id, p, func() (ssh.AuthMethod, error) {
+	return d.startWatch(id, p, func() (credential, error) {
 		if password != "" {
-			return ssh.Password(password), nil
+			return passwordLogin(password), nil
 		}
 		path, err := runtime.OpenFileDialog(d.ctx, runtime.OpenDialogOptions{
 			Title:            "เลือก Private Key เพื่อติดตาม " + p.Target.Host,
@@ -71,11 +70,11 @@ func (d *Desktop) StartWatch(id int, p Profile, password string) (bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		return ssh.PublicKeys(key), nil
+		return keyLogin(key), nil
 	})
 }
 
-func (d *Desktop) startWatch(id int, p Profile, choose func() (ssh.AuthMethod, error)) (bool, error) {
+func (d *Desktop) startWatch(id int, p Profile, choose func() (credential, error)) (bool, error) {
 	if !p.Target.valid() || p.Fingerprint == "" {
 		return false, errors.New("เลือกโปรไฟล์ที่ยืนยันลายนิ้วมือ SSH แล้ว")
 	}

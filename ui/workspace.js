@@ -14,6 +14,7 @@ function page(section,record=true){
   if(changed)document.querySelector('main').scrollTop=0;
   if(section!=='consolePage')document.body.classList.remove('wideTerminal');
   if(section!=='logPage')stopFollow();
+  if(changed&&section==='dashboard')wakeLoop();
   for(const [tab,body] of Object.entries(sections)){
     $(body).hidden=body!==section;
     $(tab).classList.toggle('active',body===section);
@@ -224,11 +225,14 @@ function openFiles(dir){
 async function listFiles(dir){
   renderFolder(await api.Files(dir));
 }
-function renderFolder(folder){
+// Large folders render in pages of 1,000 rows so the window stays responsive.
+function renderFolder(folder,shown=1000){
   folderPath=folder.Path;$('location').value=folderPath;
-  $('fileRows').replaceChildren();
-  $('fileStatus').textContent=folder.Entries.length+' รายการ';
-  for(const entry of folder.Entries){
+  if(shown<=1000)$('fileRows').replaceChildren();
+  else $('fileRows').lastElementChild?.remove();
+  const total=folder.Total||folder.Entries.length,start=$('fileRows').childElementCount;
+  $('fileStatus').textContent=total.toLocaleString()+' รายการ'+(folder.Entries.length<total?' · แสดงได้ '+folder.Entries.length.toLocaleString()+' รายการแรก':'');
+  for(const entry of folder.Entries.slice(start,shown)){
     const name=entry.Name,file=joinFile(name);
     const tr=element('tr'),cell=element('td');
     const label=entry.Directory?'▰ '+name:entry.Link?'↗ '+name:name;
@@ -240,7 +244,13 @@ function renderFolder(folder){
     tr.append(cell,element('td',size),element('td',entry.Mode),element('td',new Date(entry.Modified*1000).toLocaleString('th-TH')),controls);
     $('fileRows').append(tr);
   }
-  document.querySelector('.fileTable').scrollTop=0;
+  if(folder.Entries.length>shown){
+    const tr=element('tr','', 'moreRows'),cell=element('td');
+    cell.colSpan=5;
+    cell.append(linkButton('แสดงอีก '+Math.min(1000,folder.Entries.length-shown).toLocaleString()+' รายการ (แสดงแล้ว '+shown.toLocaleString()+')',()=>renderFolder(folder,shown+1000)));
+    tr.append(cell);$('fileRows').append(tr);
+  }
+  if(shown<=1000)document.querySelector('.fileTable').scrollTop=0;
 }
 function showText(file,back=null){
   run(async()=>{

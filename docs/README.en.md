@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.13.0
+# BluPanel Desktop 0.14.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -63,7 +63,7 @@ Open **เครื่องมือ** before connecting to preview commands. W
 | Logs | Read the whole systemd journal or one unit, kernel messages, BluHost customers’ site and PHP logs and files in /var/log, filter by level and text, follow new lines and save to a file |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
-Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Each SFTP operation has a two-minute deadline and can delay dashboard sampling.
+Review the host and command before clicking **เรียกคำสั่ง** to open a dedicated tab. Selected actions offer optional sudo. Respond to remote prompts in the terminal. Typed commands run directly and can modify the server. Selecting an upload starts the transfer. Uploads and downloads create new files only. SFTP must be enabled remotely. Ordinary SFTP operations have a two-minute deadline; uploads and downloads have none. Uploads keep several writes in flight, so latency does not throttle them. During a transfer the dashboard, terminals and logs keep working, though the app buttons wait for it to finish. Large folders render 1,000 rows at a time and list at most the first 20,000 entries.
 
 ## File and configuration editor
 
@@ -138,7 +138,7 @@ Accounts outside the adm or systemd-journal groups may see only their own messag
 
 Select **Terminal** from the dashboard or open directly to bypass Linux reporting. The remote server must allow a PTY. Use **+ Shell** to add tabs and **ขยาย** for a larger view. Try `top` and press `q` to quit. Ctrl+Shift+C and Ctrl+Shift+V copy and paste. Multiline pastes require confirmation.
 
-Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Direct PPK support, keyboard-interactive/MFA, port forwarding, Serial and Telnet are unavailable.
+Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Every connection sends a keepalive every 30 seconds, like OpenSSH `ServerAliveInterval 30`, so NAT and firewalls do not drop idle sessions, and a dead link ends the tab within about two minutes instead of hanging. The terminal ignores OSC 8 links and remote clipboard writes (OSC 52). The dashboard samples every second only on the overview or the multi-server view, every 5 seconds on other views and every 15 seconds while minimized. Password login also answers keyboard-interactive prompts that ask only for the password (PAM servers with PasswordAuthentication off); it never answers other questions such as one-time codes. Direct PPK support, MFA/OTP, port forwarding, Serial and Telnet are unavailable.
 
 ### Colors, shell history and editing
 

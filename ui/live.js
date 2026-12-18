@@ -64,10 +64,23 @@ async function poll(id,force=false){
   }finally{
     pending=false;
     if(running&&id===generation){
-      timer=setTimeout(()=>poll(id),Math.max(50,1000-(performance.now()-start)));
+      timer=setTimeout(()=>poll(id),Math.max(50,pollDelay()-(performance.now()-start)));
     }
   }
 }
+// Sample every second only while someone can see the numbers: the dashboard
+// or the multi-server overview. Elsewhere every 5 s, minimized every 15 s.
+function pollDelay(){
+  if(document.hidden)return 15000;
+  return activePage==='dashboard'||$('fleetDialog').open?1000:5000;
+}
+function wakeLoop(){
+  if(!running||pending)return;
+  clearTimeout(timer);
+  const id=generation;
+  timer=setTimeout(()=>poll(id),0);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wakeLoop();});
 function rate(n){
   if(n==null)return '—';
   const i=Math.min(3,Math.floor(Math.log2(Math.max(n,1))/10));

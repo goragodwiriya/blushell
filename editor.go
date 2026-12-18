@@ -47,7 +47,7 @@ func (f editFile) revision() string {
 
 func (d *Desktop) document(name string, f editFile) EditDocument {
 	doc := EditDocument{name, f.text, f.revision(), f.mode.String(), []EditVersion{}}
-	for _, b := range d.backups {
+	for _, b := range d.files.backups {
 		if b.name == name {
 			doc.Versions = append(doc.Versions, b.EditVersion)
 		}
@@ -127,8 +127,14 @@ func (d *Desktop) OpenEditor(name string) (EditDocument, error) {
 // Reading an old version only stages text. Restoring it requires a normal save.
 func (d *Desktop) EditorVersion(name, id string) (string, error) {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	for _, b := range d.backups {
+	epoch := d.epoch
+	d.mu.Unlock()
+	d.files.mu.Lock()
+	defer d.files.mu.Unlock()
+	if d.files.epoch != epoch {
+		return "", errors.New("ไม่พบสำเนาในการเชื่อมต่อนี้")
+	}
+	for _, b := range d.files.backups {
 		if b.name == name && b.ID == id {
 			return b.text, nil
 		}
@@ -234,9 +240,9 @@ func (d *Desktop) SaveEditor(name, revision, text string) (EditDocument, error) 
 		}
 		// Keep the previous text even if the connection drops during rename.
 		version := EditVersion{rand.Text(), time.Now().UnixMilli(), len(current.text)}
-		d.backups = slices.Insert(d.backups, 0, editBackup{version, name, current.text})
-		if len(d.backups) > backupLimit {
-			d.backups = slices.Delete(d.backups, backupLimit, len(d.backups))
+		d.files.backups = slices.Insert(d.files.backups, 0, editBackup{version, name, current.text})
+		if len(d.files.backups) > backupLimit {
+			d.files.backups = slices.Delete(d.files.backups, backupLimit, len(d.files.backups))
 		}
 		if err := c.PosixRename(tmp, name); err != nil {
 			return err

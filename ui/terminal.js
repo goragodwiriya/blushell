@@ -120,6 +120,8 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
   });
   // Do not allow the remote host to change the desktop clipboard via OSC 52.
   term.parser.registerOscHandler(52,()=>true);
+  // Nor open links it embeds with OSC 8; the text still shows, as plain text.
+  term.parser.registerOscHandler(8,()=>true);
   node.addEventListener('paste',e=>{
     e.stopImmediatePropagation();e.preventDefault();
     safePaste(p,e.clipboardData.getData('text/plain'));

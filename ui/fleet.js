@@ -194,6 +194,7 @@ function wireFleet(){
     }
     renderWatchList();
     $('fleetDialog').showModal();
+    wakeLoop();
     $('fleetScroll').scrollTop=0;
   };
   $('fleetSearch').oninput=renderWatchList;
