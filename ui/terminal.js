@@ -33,9 +33,12 @@ function confirmLeave(){
   return ask('ออกจากเครื่องนี้','แท็บ Terminal ที่ยังทำงานอยู่จะถูกปิด รวมถึงงานที่ยังไม่ได้บันทึก','ปิดและดำเนินการต่อ');
 }
 async function closeShell(p){
+  if(busy)return;
   if(!p.ended&&!await ask('ปิด '+p.label,'งานที่กำลังทำใน Terminal นี้อาจหยุดลง','ปิดแท็บ'))return;
-  const id=p.id;
+  const id=p.id,wasActive=p===activeShell;
+  forgetShell(id);
   discard(p);
+  if(wasActive&&previousViews.length)navigate(false,true);
   if(id)await api.CloseShell(id);
 }
 function encodeBytes(bytes){
@@ -71,7 +74,8 @@ async function receive(p){
 }
 async function newTerminal(action='',target='',sudo=false,label='Shell'){
   if(!current)throw Error('กรุณาเชื่อมต่อเซิร์ฟเวอร์ก่อน');
-  page('consolePage');
+  const origin=captureView();
+  page('consolePage',false);
   const node=element('div',null,'screen');
   $('screens').append(node);
   const term=new Terminal({
@@ -83,13 +87,14 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
   term.loadAddon(fit);
   term.open(node);
   const p={node,term,fit,label,interactive:!action,colors:[],tab:element('div',null,'shellTab'),queue:Promise.resolve()};
-  const select=linkButton(label,()=>selectShell(p));
+  const select=linkButton(label,()=>{if(!busy&&p!==activeShell){saveView();selectShell(p);}});
   const close=linkButton('×',()=>closeShell(p));close.title='ปิดแท็บ';
   p.tab.append(select,close);
   $('shellTabs').append(p.tab);shells.add(p);selectShell(p);
   try{
     p.id=await api.OpenShell(term.cols,term.rows,action,target,sudo);
-  }catch(err){discard(p);throw err;}
+  }catch(err){discard(p);if(origin)restoreView(origin);throw err;}
+  saveView(origin);
   p.label=label+' '+p.id;select.textContent=p.label;
   term.onWriteParsed(()=>scheduleColors(p));
   term.onScroll(()=>scheduleColors(p));

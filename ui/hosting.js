@@ -48,7 +48,9 @@ const exampleRows={
  security:[['2026-12-01 10:00','shop','site.list','ok']],logs:[['shop.example.com','2026-12-01',150,61,3,0,240000]],
  jobs:[['expiry','0 3 * * *',1,null,'ok']]
 };
+const inventoryByCategory=new Map();
 function resetHosting(){
+  inventoryByCategory.clear();
   inventory=null;category='web';
   $('inventoryTable').replaceChildren();$('inventoryNote').textContent='';
   $('findOperation').value='';$('taskFields').replaceChildren();
@@ -62,19 +64,20 @@ function wireHosting(){
   });
   $('inventoryReload').onclick=()=>run(async()=>{
     const result=await api.Hosting(category);
+    inventoryByCategory.set(category,result);
     inventory=result;
     renderInventory();
   });
   $('findOperation').oninput=renderOperations;
   $('taskCancel').onclick=()=>$('taskDialog').close();
 }
-function chooseCategory(id){
+function chooseCategory(id,query=''){
   category=id;
-  inventory=current?{Rows:[],Source:'pending'}:{Rows:exampleRows[id],Source:'sample'};
-  $('findOperation').value='';
+  inventory=inventoryByCategory.get(id)||(current?{Rows:[],Source:'pending'}:{Rows:exampleRows[id],Source:'sample'});
+  $('findOperation').value=query;
   $('categories').replaceChildren();
   for(const [key,[title]] of Object.entries(hostingGroups)){
-    const b=linkButton(title,()=>chooseCategory(key));
+    const b=linkButton(title,()=>{if(category!==key){saveView();chooseCategory(key);}});
     b.dataset.categoryId=key;
     b.classList.toggle('chosen',id===key);
     b.append(element('span',operations.filter(o=>o.Group===key).length));
@@ -127,10 +130,10 @@ function resourceActions(row,values){
   };
   for(const id of list[category]){
     const op=operations.find(o=>o.Code===id);
-    if(op)items.push([op.Label,()=>taskForm(op,values)]);
+    if(op)items.push([op.Label,back=>taskForm(op,values,back)]);
   }
   if(current&&values.engine)items.push(['เปิดโฟลเดอร์เว็บ Static / PHP',()=>openFiles('/var/www/blu-'+values.domain+'/public')]);
-  if(current&&values.engine)items.push(['ไฟล์ตั้งค่า',()=>showText('/etc/'+values.engine+'/sites-available/blu-'+values.domain+'.conf')]);
+  if(current&&values.engine)items.push(['ไฟล์ตั้งค่า',back=>showText('/etc/'+values.engine+'/sites-available/blu-'+values.domain+'.conf',back)]);
   if(current&&category==='backup')items.push(['เปิดด้วย SFTP',()=>openFiles('blu-backups/'+row[0])]);
   if(items.length)choices(String(row[0]),items);
 }
@@ -146,9 +149,11 @@ function renderOperations(){
   }
   if(!container.childElementCount)container.textContent='ไม่พบงานที่ค้นหา';
 }
-function taskForm(op,defaults){
+function taskForm(op,defaults,back=null){
   const fields=$('taskFields'),dialog=$('taskDialog');
   fields.replaceChildren();
+  $('taskBack').hidden=!back;
+  $('taskBack').onclick=back?()=>{dialog.close();back();}:null;
   const note=taskNotes[op.Code]||hostingGroups[op.Group][1];
   $('taskTitle').textContent=op.Label;
   $('taskInfo').textContent=note;
@@ -165,7 +170,7 @@ function taskForm(op,defaults){
   const preview=()=>{
     const values=Object.fromEntries(new FormData($('taskForm')));
     if(dialog.open)dialog.close();
-    action(op.Label,'host/'+op.Code,JSON.stringify(values),{...op,note});
+    action(op.Label,'host/'+op.Code,JSON.stringify(values),{...op,note},op.Fields?()=>taskForm(op,values,back):back);
   };
   $('taskForm').onsubmit=e=>{e.preventDefault();preview();};
   if(op.Fields)dialog.showModal();else preview();

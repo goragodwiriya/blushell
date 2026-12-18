@@ -163,6 +163,7 @@ function openForm(p,quick=false){
 function lock(value){
   busy=value;
   document.querySelectorAll('button').forEach(b=>b.disabled=value);
+  updateArrows();
   $('next').textContent=value?'กำลังตรวจสอบ…':draft?'เชื่อมต่อ':'ตรวจสอบ SSH';
 }
 async function run(action,modal=false){
@@ -248,13 +249,13 @@ $('pause').onclick=()=>run(async()=>{
   else startLoop();
 });
 $('refresh').onclick=()=>{
-  if(!$('accounts').hidden)return showAccounts();
+  if(!$('accounts').hidden)return showAccounts(true);
   if(!$('filePage').hidden)return openFiles(folderPath);
   if(running){clearTimeout(timer);poll(++generation,true);}
   else run(async()=>{data=await api.Refresh();data.Receive=data.Transmit=null;processes=null;drawTelemetry();render(false);});
 };
-$('process').onclick=()=>tab(true);
-$('units').onclick=()=>tab(false);
+$('process').onclick=()=>{if(!showProcesses){saveView();tab(true);}};
+$('units').onclick=()=>{if(showProcesses){saveView();tab(false);}};
 async function disconnect(){
   if(!await confirmLeave())return false;
   clearWorkspace();
@@ -270,8 +271,8 @@ $('remove').onclick=()=>run(async()=>{
   profiles=profiles.filter(p=>p!==draft);await save();sidebar();$('dialog').close();
 },true);
 $('query').oninput=services;
-for(const b of document.querySelectorAll('[data-state]'))b.onclick=()=>{filter=b.dataset.state;services();};
-$('users').onclick=showAccounts;
+for(const b of document.querySelectorAll('[data-state]'))b.onclick=()=>{if(filter!==b.dataset.state)saveView();filter=b.dataset.state;services();};
+$('users').onclick=()=>showAccounts();
 $('overview').onclick=()=>viewAccounts(false);
 $('findUser').oninput=renderAccounts;
 wireWorkspace();

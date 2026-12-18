@@ -81,3 +81,11 @@
 #shellStatus{max-width:33%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wideTerminal #screens{height:calc(100vh - 130px)}
 @media(max-width:1050px){#termTheme{font-size:12px}.terminalBar>button{font-size:13px}.terminalFoot{font-size:11px}#shellStatus{max-width:25%}}
+header{position:sticky;top:0;z-index:5}
+#navHistory{display:flex;align-items:center;gap:4px;flex:none}
+#navHistory button{padding:4px 9px;min-height:32px;line-height:1;color:#2055ac;font-size:18px}
+#navHistory span{font-size:13px}
+#navHistory button:disabled{opacity:.43;cursor:default}
+.stepBack{margin-right:auto;color:#2055ac}
+.wideTerminal #navHistory span{display:none}
+@media(max-width:1050px){header{gap:8px}#navHistory button{padding:4px 7px}}

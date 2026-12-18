@@ -1,8 +1,16 @@
-# BluPanel Desktop 0.6.0
+# BluPanel Desktop 0.7.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one Linux server over SSH. No remote agent, PHP or web panel installation is required.
 
 [Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [Sample user directory](users.png) · [Sample overview](overview.png)
+
+## Back and forward
+
+Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+Left** and **Alt+Right** to revisit views, including services, processes, accounts, hosting categories, SFTP folders and open terminal tabs. In expanded terminal mode these buttons move to the toolbar.
+
+- Returning from the terminal restores the originating view with its search, filters, selection and scroll position. Going forward to an existing terminal tab never reruns the command. Closing the active tab returns to the previous view when available.
+- Use **ย้อนกลับ** in command previews to edit the prefilled form or revisit the action menu. **ปิด** dismisses the workflow.
+- The app keeps up to 60 navigation steps in memory and clears them on host switch or disconnect. Changing SFTP directories rereads the listing. For fresh account or hosting data choose **รีเฟรช** or **อ่านข้อมูล** respectively.
 
 ## Connecting
 

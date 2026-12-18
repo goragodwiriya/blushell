@@ -12,19 +12,20 @@ function viewAccounts(show){
   page(show?'accounts':'dashboard');
 }
 function resetAccounts(){
-  viewAccounts(false);
+  page(data.TerminalOnly?'consolePage':'dashboard',false);
   directory=null;selection=null;accountFilter='all';
   $('findUser').value='';
   for(const id of ['userRows','accountFilters','userDetail','source','userTotal','none'])$(id).replaceChildren();
 }
-function showAccounts(){
+function showAccounts(refresh=false){
   viewAccounts(true);
+  if(directory&&!refresh)return;
   if(!current){directory=sampleDirectory;renderAccounts();return;}
   run(async()=>{
     $('source').textContent='กำลังอ่านบัญชีผ่าน SSH…';
     try{
       directory=await api.Accounts();
-      selection=null;
+      selection=directory.Accounts.find(a=>accountKey(a)===accountKey(selection));
       renderAccounts();
     }catch(err){
       $('source').textContent=directory?'แสดงข้อมูลจากการอ่านครั้งก่อน':'อ่านรายชื่อไม่ได้';
@@ -56,7 +57,7 @@ function renderAccounts(){
   for(const [k,label] of Object.entries(categories)){
     const b=element('button',label+' '+all.filter(a=>matches(a,k)).length,k===accountFilter?'active':'');
     b.dataset.category=k;
-    b.onclick=()=>{accountFilter=k;selection=null;renderAccounts();};
+    b.onclick=()=>{if(accountFilter===k)return;saveView();accountFilter=k;selection=null;renderAccounts();};
     filters.append(b);
   }
   $('source').textContent=!current?'ข้อมูลตัวอย่าง':directory.Panel?'อ่านบัญชี Linux และลูกค้า BluPanel แล้ว':'อ่านได้เฉพาะ Linux · ไม่มีข้อมูลลูกค้า BluPanel หรือสิทธิ์ไม่เพียงพอ ติดป้ายลูกค้าเองได้ในโปรไฟล์';
@@ -80,6 +81,7 @@ function renderAccounts(){
     tr.append(name,element('td',a.UID>=0?a.UID:'—'),type,element('td',signals(a).join(', ')||'—'));
     tr.classList.toggle('selected',a===selection);
     tr.onclick=()=>{
+      if(selection!==a)saveView();
       $('userRows').querySelector('.selected')?.classList.remove('selected');
       tr.classList.add('selected');selection=a;accountDetails();
     };

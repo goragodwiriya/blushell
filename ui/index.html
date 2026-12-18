@@ -26,10 +26,13 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.6.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.7.0</small></div></div>
 </aside>
 <main>
-<header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
+<header><div id="navHistory">
+<button id="navBack" aria-label="ย้อนกลับ" disabled>← <span>ย้อนกลับ</span></button>
+<button id="navForward" aria-label="ไปข้างหน้า" disabled>→</button>
+</div><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
 <div class="body">
 <section class="heading">
 <div><h1 id="host"></h1><div class="muted" id="sub"></div></div>
@@ -64,7 +67,7 @@
 <dialog id="taskDialog" aria-labelledby="taskTitle"><form id="taskForm">
 <h2 id="taskTitle"></h2><p id="taskInfo"></p>
 <div id="taskFields"></div>
-<footer><button id="taskCancel" type="button">ยกเลิก</button><button class="primary" type="submit">ดูคำสั่ง</button></footer>
+<footer><button type="button" class="stepBack" id="taskBack" hidden>← ย้อนกลับ</button><button id="taskCancel" type="button">ยกเลิก</button><button class="primary" type="submit">ดูคำสั่ง</button></footer>
 </form></dialog>
 <section id="consolePage" hidden>
 <div class="terminalBar">
@@ -178,7 +181,7 @@
 <label id="valueRow" hidden><span id="valueLabel"></span><input id="value" autocomplete="off"></label>
 <label id="adminRow" hidden><input id="admin" type="checkbox"> ใช้ sudo บนเครื่องปลายทาง</label>
 <pre id="preview"></pre><p id="explain"></p>
-<footer><button id="dismiss" type="button">ปิด</button><button id="apply" type="submit" class="primary">ยืนยัน</button></footer>
+<footer><button type="button" class="stepBack" id="actionBack" hidden>← ย้อนกลับ</button><button id="dismiss" type="button">ปิด</button><button id="apply" type="submit" class="primary">ยืนยัน</button></footer>
 </form></dialog>
 <script src="vendor/xterm.js"></script>
 <script src="vendor/addon-fit.js"></script>
@@ -188,5 +191,6 @@
 <script src="workspace.js"></script>
 <script src="accounts.js"></script>
 <script src="hosting.js"></script>
+<script src="navigation.js"></script>
 <script src="app.js"></script>
 </body></html>

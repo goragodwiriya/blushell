@@ -1,7 +1,17 @@
 'use strict';
 const sections={overview:'dashboard',users:'accounts',hostingTab:'hostingPage',fileTab:'filePage',toolTab:'toolPage',termTab:'consolePage'};
 let folderPath='',modalDone=null;
-function page(section){
+function syncTerminalLayout(){
+  const wide=document.body.classList.contains('wideTerminal');
+  const parent=document.querySelector(wide?'.terminalBar':'header');
+  if($('navHistory').parentElement!==parent)parent.prepend($('navHistory'));
+  $('expand').textContent=wide?'ย่อ':'ขยาย';
+}
+function page(section,record=true){
+  const changed=section!==activePage;
+  if(changed&&record)saveView();
+  activePage=section;
+  if(changed)document.querySelector('main').scrollTop=0;
   if(section!=='consolePage')document.body.classList.remove('wideTerminal');
   for(const [tab,body] of Object.entries(sections)){
     $(body).hidden=body!==section;
@@ -10,10 +20,16 @@ function page(section){
   $('overview').hidden=$('users').hidden=!!data.TerminalOnly;
   $('newUser').hidden=!current;
   $('refresh').hidden=!current||!['accounts','dashboard','filePage'].includes(section);
-  $('expand').textContent=document.body.classList.contains('wideTerminal')?'ย่อ':'ขยาย';
-  if(section==='consolePage')requestAnimationFrame(()=>selectShell(activeShell));
+  syncTerminalLayout();
+  if(section==='consolePage')requestAnimationFrame(()=>{if(activePage==='consolePage')selectShell(activeShell);});
 }
 function clearWorkspace(){
+  resetNavigation();
+  $('admin').onchange=null;
+  $('options').replaceChildren();
+  $('value').value='';
+  $('taskBack').onclick=null;
+  $('taskForm').onsubmit=null;
   for(const shell of [...shells])discard(shell);
   resetHosting();
   resetTools();
@@ -25,9 +41,11 @@ function linkButton(label,handler){
   const b=element('button',label,'linkButton');
   b.type='button';b.onclick=handler;return b;
 }
-function modal(title,body,ok,input=null){
+function modal(title,body,ok,input=null,back=null){
   const dialog=$('actionDialog');
   if(dialog.open)return Promise.resolve(false);
+  $('actionBack').hidden=!back;
+  $('actionBack').onclick=back?()=>{finishModal(false);back();}:null;
   $('options').replaceChildren();
   $('actionTitle').textContent=title;
   $('actionHost').textContent=current?address(current.Target):'ข้อมูลตัวอย่าง';
@@ -45,6 +63,7 @@ function modal(title,body,ok,input=null){
 function finishModal(value){
   const done=modalDone;modalDone=null;
   $('actionDialog').close();
+  $('actionBack').onclick=null;
   $('preview').textContent='';
   done?.(value);
 }
@@ -56,17 +75,17 @@ function needServer(){
 }
 function choices(title,items){
   modal(title,'เลือกงานเพื่อตรวจสอบรายละเอียด',null);
-  for(const [label,fn] of items)$('options').append(linkButton(label,()=>{finishModal(false);fn();}));
+  for(const [label,fn] of items)$('options').append(linkButton(label,()=>{finishModal(false);fn(()=>choices(title,items));}));
 }
 const elevated=['nginx','apache','certs','firewall','errors','follow','logins','start','stop','restart','reload','enable','disable','status','logs','tail','id','passwd','create-user','lock','unlock','expiry','user-jobs','terminate','process'];
 const writes=['start','stop','restart','reload','enable','disable','passwd','create-user','lock','unlock','terminate','edit','edit-cron'];
-async function action(label,code,target='',operation=null){
+async function action(label,code,target='',operation=null,back=null){
   if(busy||!api)return;
   const host=current;
   let sudo=false,revision=0;
   const warning=code==='lock'?'ล็อกเฉพาะรหัสผ่าน Linux ผู้ที่มีกุญแจ SSH อาจยังเข้าใช้ได้':
     (operation?.Write||writes.includes(code))?'คำสั่งนี้อาจเปลี่ยนแปลงระบบจริง ตรวจสอบเครื่องและเป้าหมายก่อนยืนยัน':'เปิดแท็บใหม่เพื่อแสดงผลและรับคำสั่งต่อใน Terminal';
-  const prompt=modal(label,host?[warning,operation?.note].filter(Boolean).join(' · '):'ตัวอย่างคำสั่ง · เชื่อมต่อเครื่องก่อนเรียกใช้งาน',host?'เรียกคำสั่ง':null);
+  const prompt=modal(label,host?[warning,operation?.note].filter(Boolean).join(' · '):'ตัวอย่างคำสั่ง · เชื่อมต่อเครื่องก่อนเรียกใช้งาน',host?'เรียกคำสั่ง':null,null,back);
   $('adminRow').hidden=operation?!operation.Sudo:!elevated.includes(code);
   async function preview(){
     const id=++revision;
@@ -87,16 +106,16 @@ async function action(label,code,target='',operation=null){
 }
 function serviceActions(name){
   const options=[['สถานะ','status'],['Log ล่าสุด','logs'],['ติดตาม Log','tail'],['เริ่ม','start'],['หยุด','stop'],['เริ่มใหม่','restart'],['โหลดค่าใหม่','reload'],['เปิดเมื่อบูต','enable'],['ยกเลิกเปิดเมื่อบูต','disable']];
-  choices(name,options.map(([label,code])=>[label,()=>action(label,code,name)]));
+  choices(name,options.map(([label,code])=>[label,back=>action(label,code,name,null,back)]));
 }
 function processActions(p){
   const id=String(p.PID);
-  choices(p.Name+' · PID '+id,[['ตรวจสอบโปรเซส',()=>action('รายละเอียด PID '+id,'process',id)],['ขอให้หยุด (SIGTERM)',()=>action('ส่ง SIGTERM ไปยัง PID '+id,'terminate',id)]]);
+  choices(p.Name+' · PID '+id,[['ตรวจสอบโปรเซส',back=>action('รายละเอียด PID '+id,'process',id,null,back)],['ขอให้หยุด (SIGTERM)',back=>action('ส่ง SIGTERM ไปยัง PID '+id,'terminate',id,null,back)]]);
 }
 function userActions(a){
   const options=[['ตรวจกลุ่ม','id'],['อายุรหัสผ่าน','expiry'],['Cron','user-jobs'],['เปลี่ยนรหัสผ่าน','passwd']];
   if(a.UID>0&&a.Name!==directory.Self)options.push(['ล็อกรหัสผ่าน','lock'],['ปลดล็อกรหัสผ่าน','unlock']);
-  choices(a.Name+' · Linux',options.map(([label,code])=>[label,()=>action(label,code,a.Name)]));
+  choices(a.Name+' · Linux',options.map(([label,code])=>[label,back=>action(label,code,a.Name,null,back)]));
 }
 const toolbox=[
  ['ระบบและพื้นที่',[['CPU','hardware'],['หน่วยความจำ','memory'],['ดิสก์','space'],['Inode','inodes'],['อุปกรณ์จัดเก็บ','volumes'],['เวลาเครื่อง','time'],['top','top']]],
@@ -142,11 +161,13 @@ function wireWorkspace(){
     }
     $('toolGrid').append(card);
   }
+  wireNavigation();
   wireHosting();
-  $('newUser').onclick=async()=>{
-    const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้'});
-    if(name)action('สร้างบัญชี '+name,'create-user',name);
-  };
+  async function createUser(value=''){
+    const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});
+    if(name)action('สร้างบัญชี '+name,'create-user',name,null,()=>createUser(name));
+  }
+  $('newUser').onclick=()=>createUser();
   $('actionForm').onsubmit=e=>{e.preventDefault();finishModal($('valueRow').hidden?true:$('value').value);};
   $('dismiss').onclick=()=>finishModal(false);
   $('actionDialog').oncancel=e=>{e.preventDefault();finishModal(false);};
@@ -178,11 +199,19 @@ function wireWorkspace(){
 function joinFile(name){return (folderPath==='/'?'':folderPath)+'/'+name;}
 function openFiles(dir){
   if(!needServer())return;
-  page('filePage');
-  run(()=>listFiles(dir));
+  run(async()=>{
+    let folder;
+    try{folder=await api.Files(dir);}
+    catch(err){$('location').value=folderPath;throw err;}
+    if(activePage==='filePage'&&folder.Path!==folderPath)saveView();
+    page('filePage');
+    renderFolder(folder);
+  });
 }
 async function listFiles(dir){
-  const folder=await api.Files(dir);
+  renderFolder(await api.Files(dir));
+}
+function renderFolder(folder){
   folderPath=folder.Path;$('location').value=folderPath;
   $('fileRows').replaceChildren();
   $('fileStatus').textContent=folder.Entries.length+' รายการ';
@@ -199,26 +228,26 @@ async function listFiles(dir){
   }
   document.querySelector('.fileTable').scrollTop=0;
 }
-function showText(file){
+function showText(file,back=null){
   run(async()=>{
     const text=await api.ReadText(file);
-    modal(file,'ตัวอย่างไฟล์ข้อความ UTF-8',null);
+    modal(file,'ตัวอย่างไฟล์ข้อความ UTF-8',null,null,back);
     $('preview').textContent=text||'(ไฟล์ว่าง)';
   });
 }
 function fileActions(entry,file){
   const actions=[];
   if(entry.Regular){
-    actions.push(['ดูข้อความ',()=>showText(file)],['แก้ไขด้วย vi',()=>action('แก้ไขไฟล์','edit',file)],
+    actions.push(['ดูข้อความ',back=>showText(file,back)],['แก้ไขด้วย vi',back=>action('แก้ไขไฟล์','edit',file,null,back)],
       ['ดาวน์โหลด',()=>run(async()=>{if(await api.Download(file))notify('ดาวน์โหลดแล้ว · '+entry.Name);})]);
   }
-  actions.push(['เปลี่ยนชื่อ',()=>changeFile('rename',file,'เปลี่ยนชื่อ','ชื่อใหม่',entry.Name)]);
-  if(!entry.Link)actions.push(['เปลี่ยนสิทธิ์',()=>changeFile('chmod',file,'เปลี่ยนสิทธิ์','เลขฐานแปด 3 หลัก เช่น 640')]);
-  actions.push(['ลบ',()=>changeFile('remove',file,'ลบถาวร')]);
+  actions.push(['เปลี่ยนชื่อ',back=>changeFile('rename',file,'เปลี่ยนชื่อ','ชื่อใหม่',entry.Name,back)]);
+  if(!entry.Link)actions.push(['เปลี่ยนสิทธิ์',back=>changeFile('chmod',file,'เปลี่ยนสิทธิ์','เลขฐานแปด 3 หลัก เช่น 640','',back)]);
+  actions.push(['ลบ',back=>changeFile('remove',file,'ลบถาวร',null,'',back)]);
   choices(entry.Name,actions);
 }
-async function changeFile(op,file,title,label,initial=''){
-  const value=await modal(title,(file||folderPath)+(op==='remove'?' · ลบเฉพาะไฟล์ ลิงก์ หรือโฟลเดอร์ว่าง กู้คืนจากแอปไม่ได้':''),title,label?{label,value:initial}:null);
+async function changeFile(op,file,title,label,initial='',back=null){
+  const value=await modal(title,(file||folderPath)+(op==='remove'?' · ลบเฉพาะไฟล์ ลิงก์ หรือโฟลเดอร์ว่าง กู้คืนจากแอปไม่ได้':''),title,label?{label,value:initial}:null,back);
   if(!value)return;
   if(op==='mkdir'&&(!/^[^/\r\n]+$/.test(value)||['.','..'].includes(value))){notify('กรุณาระบุชื่อโฟลเดอร์เดียว');return;}
   run(async()=>{

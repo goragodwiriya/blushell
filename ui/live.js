@@ -115,9 +115,9 @@ function drawTelemetry(){
     $(field+'Plot').setAttribute('points',points.join(' '));
   }
 }
-function tab(process){
+function tab(process,query=''){
   showProcesses=process;
-  $('query').value='';
+  $('query').value=query;
   $('query').placeholder=process?'ชื่อหรือ PID':'ค้นหาบริการ';
   $('query').setAttribute('aria-label',$('query').placeholder);
   $('units').classList.toggle('active',!process);
