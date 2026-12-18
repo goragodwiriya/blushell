@@ -1,8 +1,8 @@
-# BluPanel Desktop 0.11.0
+# BluPanel Desktop 0.12.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
-[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [User directory](users.png) · [Overview](overview.png) · [Logs](logs.png)
+[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [User directory](users.png) · [Overview](overview.png) · [Logs](logs.png) · [Health](health.png)
 
 ## Back and forward
 
@@ -14,7 +14,7 @@ Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+L
 
 ## Connecting
 
-Without a connection the app shows a start page and the saved servers. There is no sample profile or sample data. The accounts, SFTP, log and terminal tabs appear after connecting. The tools and hosting views still preview commands beforehand.
+Without a connection the app shows a start page and the saved servers. There is no sample profile or sample data. The health, accounts, SFTP, log and terminal tabs appear after connecting. The tools and hosting views still preview commands beforehand.
 
 1. Open `dist/BluPanelDesktop` on x86-64 Linux with GTK 3 and WebKitGTK 4.1, or `dist/BluPanelDesktop.exe` on Windows x64 with WebView2. The Windows binary is unsigned and has not been run on Windows.
 2. Select **เพิ่มเซิร์ฟเวอร์**, enter host, SSH port and username and select **ตรวจสอบ SSH**. Compare the SHA256 fingerprint with a trusted provider or console value. Host key verification is independent of OpenSSH config and known_hosts. Investigate any mismatch before removing and recreating the profile.
@@ -58,6 +58,7 @@ Open **เครื่องมือ** before connecting to preview commands. W
 | Tools → services and schedules | Check failed services, follow the journal, list sessions, login history and timers, view or edit Cron, list available apt/dnf updates |
 | Tools → web, databases and containers | Find runtimes including PHP, Node.js, Python, Go, Java, .NET, Ruby and Rust, check Nginx/Apache and certificates, open MariaDB/psql, list Docker/Podman containers |
 | SFTP | Browse directories, preview up to 256 KiB of UTF-8, edit in the app or with vi, create folders, rename, chmod, upload, download and remove individual files, links or empty folders |
+| Health | Check disks, memory, load, failed units, web configuration, certificates, updates, the firewall and web scanners, with fix buttons that preview each command |
 | Logs | Read the whole systemd journal or one unit, kernel messages, BluHost customers’ site and PHP logs and files in /var/log, filter by level and text, follow new lines and save to a file |
 | Terminal | Run arbitrary commands and interactive programs available to your account, including tasks without a UI shortcut |
 
@@ -76,6 +77,30 @@ Review the host and command before clicking **เรียกคำสั่ง*
 The editor accepts regular UTF-8 files up to 512 KiB without NULs, symlinks or special mode bits. It preserves the UTF-8 BOM and consistent LF or CRLF endings. The 256 KiB preview and vi remain separate options.
 
 Saving requires SFTP write access to the file and its parent directory, plus `posix-rename@openssh.com`. The app checks the staged content, owner, group and mode and rechecks the original before replacement. Other writers are not locked out. Avoid simultaneous edits and directories writable by untrusted users. Replacement changes the inode and does not preserve hard links, ACLs or extended attributes. An interrupted connection may leave a temporary `.blu-edit-*` folder on the server.
+
+## Server health
+
+[Health view](health.png)
+
+The **ตรวจสุขภาพ** (health) tab checks the server the first time it opens and keeps the result until **ตรวจอีกครั้ง** (check again) or another server. Findings are ordered critical, warning, advice and passed, and the tab shows the number of critical and warning findings. Each finding gives the cause, evidence from the server and fix buttons.
+
+| Group | Check | Threshold |
+| --- | --- | --- |
+| System | Disk space and inodes on every mount | 80% warning, 90% critical |
+| System | Available memory and swap | below 10% warning, below 5% critical · swap 80% warning |
+| System | 15-minute load average per vCPU | 1× warning, 2× critical |
+| System | OOM kills in 24 hours, pending reboot, NTP sync, a journal over 2 GiB | |
+| Services | Failed systemd units with their last 4 log lines | critical |
+| Web | Nginx and Apache configuration (`nginx -t`, `configtest`) | a failure is critical |
+| Web | Certificate expiry in `/etc/letsencrypt/live` | under 21 days warning, under 7 days or expired critical |
+| Security | Package and security updates, UFW, Fail2ban, root SSH login with a password | |
+| Security | Addresses with at least 100 responses of 401, 403, 404 or 444 in the last 5,000 lines of the Nginx, Apache and BluHost customer access logs | warning |
+
+There are three kinds of fix. Fixed commands, such as restarting a unit, `certbot renew --dry-run`, listing the largest folders, vacuuming the journal, installing updates or blocking an address with UFW, open the usual command dialog: review the command and press **เรียกคำสั่ง** (run) first, and the output appears in a terminal tab. Red buttons change the system. **เปิดใน Log** and **แก้ไข sshd_config** open the log viewer or the file editor at that place.
+
+The check is read-only and uses the log viewer's connection. Fix commands come from a fixed set and every target is validated: a unit name, a mount point, or an address that must be public, so private, loopback or malformed addresses cannot be blocked. Before blocking, make sure the address is not a CDN, a proxy or your own. The block button appears only while UFW is active. Allow the SSH port before enabling UFW, and confirm your key works before disabling password login.
+
+Web configuration, certificates, SSH settings, UFW status and customer access logs need root. With another account tick **sudo**, which uses `sudo -n` as in the log viewer. The page lists the checks it skipped. For accounts other than root the command dialog offers **ใช้ sudo บนเครื่องปลายทาง** (use sudo), ticked already when the check used sudo.
 
 ## Log viewer
 

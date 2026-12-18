@@ -1,5 +1,5 @@
 'use strict';
-const sections={overview:'dashboard',users:'accounts',hostingTab:'hostingPage',fileTab:'filePage',logTab:'logPage',toolTab:'toolPage',termTab:'consolePage'};
+const sections={overview:'dashboard',healthTab:'healthPage',users:'accounts',hostingTab:'hostingPage',fileTab:'filePage',logTab:'logPage',toolTab:'toolPage',termTab:'consolePage'};
 let folderPath='',modalDone=null;
 function syncTerminalLayout(){
   const wide=document.body.classList.contains('wideTerminal');
@@ -20,7 +20,7 @@ function page(section,record=true){
   }
   $('overview').hidden=!!data.TerminalOnly;
   $('users').hidden=!current||!!data.TerminalOnly;
-  $('fileTab').hidden=$('logTab').hidden=$('termTab').hidden=!current;
+  $('healthTab').hidden=$('fileTab').hidden=$('logTab').hidden=$('termTab').hidden=!current;
   $('newUser').hidden=!current;
   $('refresh').hidden=!current||!['accounts','dashboard','filePage'].includes(section);
   syncTerminalLayout();
@@ -38,6 +38,7 @@ function clearWorkspace(){
   resetHosting();
   resetTools();
   resetLogs();
+  resetHealth();
   folderPath='';$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
   $('preview').textContent='';
   document.body.classList.remove('wideTerminal');
@@ -103,6 +104,7 @@ async function action(label,code,target='',operation=null,back=null){
       $('apply').disabled=false;
     }catch(err){if(id===revision)$('preview').textContent=String(err.message||err);}
   }
+  $('admin').checked=!!operation?.SudoDefault;
   $('admin').onchange=preview;
   preview();
   const confirmed=await prompt;
@@ -171,6 +173,7 @@ function wireWorkspace(){
   wireFleet();
   wireHosting();
   wireLogs();
+  wireHealth();
   async function createUser(value=''){
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้',value});
     if(name)action('สร้างบัญชี '+name,'create-user',name,null,()=>createUser(name));

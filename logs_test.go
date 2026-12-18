@@ -214,6 +214,10 @@ func testRemoteLogs(t *testing.T, d *Desktop) {
 	os.Mkdir(filepath.Dir(name), 0700)
 	os.WriteFile(name, []byte("first\nsecond [error]\n"), 0600)
 	os.WriteFile(filepath.Join(logRoot, "wtmp"), nil, 0600)
+	health, err := d.CheckHealth(false)
+	if err != nil || health.Root || len(health.Findings) == 0 || len(health.Skipped) == 0 {
+		t.Fatal("remote health", health, err)
+	}
 	files, err := d.LogFiles(false)
 	if err != nil || len(files) != 1 || files[0].Path != name || !files[0].Readable || files[0].Size != 21 {
 		t.Fatal(files, err)

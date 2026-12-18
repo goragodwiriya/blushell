@@ -29,6 +29,8 @@ function captureView(){
       return {...view,label:'เครื่องมือ'};
     case 'logPage':
       return {...view,label:'Log'};
+    case 'healthPage':
+      return {...view,label:'ตรวจสุขภาพ'};
   }
 }
 function updateArrows(){

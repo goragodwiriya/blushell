@@ -1,0 +1,36 @@
+#healthPage{margin-top:14px}
+#healthPage .healthBar{padding:0;margin-bottom:14px;flex-wrap:wrap}
+.healthBar h2{margin:0 0 2px}
+.healthBar .tools{gap:12px}
+.healthBar .logCheck{display:flex;align-items:center;gap:6px;font-size:13px}
+#healthSummary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.healthChip{border-radius:20px;padding:4px 12px;font-size:13px;background:#edf1f7;color:#586983}
+.healthChip b{font-size:15px}
+.healthChip.critical{background:#ffedef;color:#b8323d}
+.healthChip.warning{background:#fff4df;color:#9a5d00}
+.healthChip.info{background:#eaf1ff;color:#2657c7}
+.healthChip.ok{background:#e4f8f1;color:#088363}
+.healthNote{background:#fff8e6;border:1px solid #f4dea6;border-radius:10px;padding:8px 12px;font-size:13px;color:#6f5200;margin:0 0 12px}
+#healthList{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}
+.healthItem{padding:14px 18px;border-left:4px solid #b9c6d8}
+.healthItem.critical{border-left-color:#e04652}
+.healthItem.warning{border-left-color:#f0a020}
+.healthItem.info{border-left-color:#4f86f7}
+.healthItem h3{margin:6px 0 4px;font-size:16px}
+.healthItem p{margin:0 0 8px;color:#41536d;font-size:14px}
+.healthHead{display:flex;gap:8px;font-size:12px}
+.healthLevel{font-weight:700;text-transform:uppercase}
+.critical .healthLevel{color:#cb414b}
+.warning .healthLevel{color:#a96a00}
+.info .healthLevel{color:#2657c7}
+.healthGroup{color:var(--muted)}
+.healthEvidence{background:#0d192c;color:#d5e2f5;border-radius:8px;padding:8px 10px;font:12px/1.5 "DejaVu Sans Mono",Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 10px;max-height:150px;overflow:auto;user-select:text}
+.healthFixes{display:flex;flex-wrap:wrap;gap:4px 14px}
+.healthFixes .writes{color:#b8323d}
+#healthPassed{margin-top:14px;font-size:14px}
+#healthPassed summary{cursor:pointer;color:#088363;font-weight:600;padding:4px 0}
+.healthPass{padding:4px 2px;color:#41536d;border-bottom:1px solid var(--line)}
+#healthCount{font-size:11px;border-radius:10px;padding:0 6px;color:white;min-width:18px}
+#healthCount:empty{display:none}
+#healthCount.critical{background:#e04652}
+#healthCount.warning{background:#f0a020}

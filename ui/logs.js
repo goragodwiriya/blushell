@@ -275,9 +275,18 @@ function openLogs(options={}){
   if(!needServer())return;
   if(activePage!=='logPage')page('logPage');
   fillUnits();
+  if(options.sudo)$('logSudo').checked=true;
+  if(options.kernel)$('logSource').value='kernel';
   if(options.unit){
     $('logSource').value='journal';
     $('logUnit').value=options.unit;
+  }
+  if(options.path){
+    // A fixed path from another page, such as a health finding; Go still validates it.
+    $('logSource').value='file';
+    const select=$('logFile');
+    if(![...select.options].some(o=>o.value===options.path))select.append(new Option(options.path.slice('/var/log/'.length),options.path));
+    select.value=options.path;
   }
   if(options.customer){
     $('logSource').value='site';
@@ -288,7 +297,7 @@ function openLogs(options={}){
     return loadLogs();
   }
   syncLogControls();
-  if(options.unit||!logUsed)loadLogs();
+  if(options.unit||options.path||options.kernel||!logUsed)loadLogs();
 }
 function fillUnits(){
   $('logUnits').replaceChildren(...(data.Services||[]).map(s=>new Option(s.Name)));

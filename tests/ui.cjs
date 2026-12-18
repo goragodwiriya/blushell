@@ -77,6 +77,12 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
           f('studio','studio.example.com','error','/home/studio/logs/studio.example.com/error.log')]};},
     LogFiles:async()=>[{Path:'/var/log/auth.log',Size:10,Readable:false},{Path:'/var/log/syslog',Size:2048,Readable:true}],
     SaveLog:async(name,text)=>{window.savedLog=[name,text];return true;},
+    CheckHealth:async sudo=>{window.healthChecks=[...(window.healthChecks||[]),sudo];return {Root:false,Checked:1766059200,Skipped:['ค่าตั้ง SSH'],Findings:[
+      {ID:'failed:nginx.service',Level:'critical',Group:'services',Title:'บริการขัดข้อง: nginx',Detail:'หยุดด้วยข้อผิดพลาด',Evidence:['bind() failed <b>'],
+        Fixes:[{Label:'เริ่มใหม่',Kind:'command',Code:'health/restart',Target:'nginx.service',Write:true},{Label:'เปิดใน Log',Kind:'log',Code:'journal',Unit:'nginx.service'}]},
+      {ID:'cert:a.example.com',Level:'warning',Group:'web',Title:'ใบรับรองใกล้หมดอายุ',Fixes:[{Label:'เปิด Log ของ certbot',Kind:'log',Target:'/var/log/letsencrypt/letsencrypt.log'}]},
+      {ID:'fail2ban',Level:'info',Group:'security',Title:'ไม่ได้ติดตั้ง Fail2ban'},
+      {ID:'memory',Level:'ok',Group:'system',Title:'หน่วยความจำ',Detail:'เหลือใช้ได้ 80%'}]};},
     Tick:async process=>{
       window.ticks=(window.ticks||0)+1;
       if(process)window.proc=true;
@@ -108,7 +114,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await shown('#welcome'),true);
   assert.equal(await shown('#meters'),false);
   assert.equal(await shown('#noServers'),true);
-  for(const id of ['#users','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
+  for(const id of ['#users','#healthTab','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
   assert.equal(await page.$eval('#mode',n=>n.textContent),'ยังไม่เชื่อมต่อ');
   assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/web-01|ข้อมูลตัวอย่าง|192\.0\.2\.10/);
   await page.click('#welcomeHosting');
@@ -198,6 +204,28 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.$eval('#logCustomer',n=>n.value),'studio');
   await page.click('#logSudo');
   await page.waitForFunction(()=>!busy);
+  await page.click('#overview');
+  // Server health: findings by severity, fixes through the preview dialog or the log viewer.
+  await page.click('#healthTab');
+  await page.waitForSelector('#healthList .healthItem.critical');
+  assert.deepEqual(await page.$$eval('.healthChip b',b=>b.map(x=>x.textContent)),['1','1','1','1']);
+  assert.equal(await page.$eval('#healthCount',n=>n.textContent+' '+n.className),'2 critical');
+  assert.equal(await page.$('#healthList .healthEvidence b'),null);
+  assert.match(await page.$eval('#healthSkipped',n=>n.textContent),/sudo.*ค่าตั้ง SSH/);
+  assert.equal(await page.$eval('#healthPassed summary',n=>n.textContent),'ผ่าน 1 รายการ');
+  await page.click('#healthList .healthItem.critical .healthFixes button');
+  await page.waitForFunction(()=>document.getElementById('preview').textContent==='health/restart nginx.service');
+  assert.equal(await shown('#adminRow'),true);
+  await page.click('#dismiss');
+  await page.click('#healthList .healthItem.warning .healthFixes button');
+  await page.waitForFunction(()=>window.logReads.at(-1).Path==='/var/log/letsencrypt/letsencrypt.log');
+  assert.equal(await page.evaluate(()=>window.logReads.at(-1).Sudo),true);
+  await page.click('#logSudo');
+  await page.waitForFunction(()=>!busy);
+  await page.click('#healthTab');
+  assert.equal(await page.evaluate(()=>window.healthChecks.length),1);
+  await page.click('#healthSudo');
+  await page.waitForFunction(()=>window.healthChecks.at(-1)===true&&!busy);
   await page.click('#overview');
   // Multiple independently timed watches must leave the current workspace intact.
   await page.evaluate(()=>{
@@ -570,6 +598,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, log viewer, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, log viewer, server health, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

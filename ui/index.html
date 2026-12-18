@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="fleet.css">
 <link rel="stylesheet" href="logs.css">
+<link rel="stylesheet" href="health.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
@@ -32,7 +33,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.11.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.12.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -49,7 +50,7 @@
 </div>
 </section>
 <div id="notice" role="status" hidden></div>
-<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="users">บัญชีผู้ใช้</button>
+<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="healthTab">ตรวจสุขภาพ <span id="healthCount"></span></button><button id="users">บัญชีผู้ใช้</button>
 <button id="hostingTab">โฮสติ้ง</button><button id="fileTab">ไฟล์ SFTP</button><button id="logTab">Log</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
 <section id="hostingPage" hidden>
 <div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
@@ -111,6 +112,15 @@
 <button id="configs">ไฟล์ตั้งค่า</button><button id="mkdir">+ โฟลเดอร์</button><button class="primary" id="upload">อัปโหลด</button></div>
 <div class="panel fileTable"><table><thead><tr><th>ชื่อไฟล์</th><th>ขนาด</th><th>สิทธิ์</th><th>แก้ไขล่าสุด</th><th>จัดการ</th></tr></thead><tbody id="fileRows"></tbody></table></div>
 <div class="foot"><span id="fileStatus"></span><span>อัปโหลดและดาวน์โหลดเป็นไฟล์ใหม่เท่านั้น</span></div>
+</section>
+<section id="healthPage" hidden>
+<div class="bar healthBar"><div><h2>ตรวจสุขภาพเซิร์ฟเวอร์</h2><span id="healthStatus" class="muted"></span></div>
+<div class="tools"><label class="logCheck" title="ใช้ sudo -n ต้องตั้ง NOPASSWD ไว้ แอปไม่ถามรหัสผ่าน"><input type="checkbox" id="healthSudo"> sudo</label><button class="primary" id="healthRun">ตรวจอีกครั้ง</button></div></div>
+<div id="healthSummary"></div>
+<p id="healthSkipped" class="healthNote" hidden></p>
+<div id="healthList"></div>
+<details id="healthPassed" hidden><summary></summary><div id="healthOk"></div></details>
+<div class="foot"><span>ตรวจแบบอ่านอย่างเดียว · ปุ่มแก้ไขแสดงคำสั่งให้ตรวจก่อนเรียกใช้ทุกครั้ง</span></div>
 </section>
 <section id="logPage" hidden>
 <div class="logBar">
@@ -297,5 +307,6 @@
 <script src="editor.js"></script>
 <script src="fleet.js"></script>
 <script src="logs.js"></script>
+<script src="health.js"></script>
 <script src="app.js"></script>
 </body></html>
