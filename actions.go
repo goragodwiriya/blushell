@@ -31,6 +31,9 @@ func buildAction(action, target string, elevate bool) (string, error) {
 	if elevate {
 		prefix = "sudo -- "
 	}
+	if strings.HasPrefix(action, "host/") {
+		return hostingCommand(strings.TrimPrefix(action, "host/"), target, elevate)
+	}
 	if action == "" {
 		return "", nil
 	}

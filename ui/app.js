@@ -83,6 +83,7 @@ function render(reset=true){
   $('sub').textContent=current?address(t):'ลองสำรวจหน้าจอ หรือเพิ่มเซิร์ฟเวอร์เพื่อดูข้อมูลจริง';
   $('disconnect').hidden=$('refresh').hidden=!current;
   if(!data.TerminalOnly)readings();
+  if(!current)demoTelemetry();
   setMode();
   $('count').textContent=data.Systemd?data.Services.length:'–';
   if(reset){resetAccounts();filter='all';tab(false);}else services();

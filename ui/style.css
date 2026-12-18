@@ -92,17 +92,23 @@ footer{justify-content:flex-end;margin-top:22px}
 .tabs button{border:0;padding:6px 8px;color:var(--muted)}
 .tabs .active{color:var(--blue);background:#edf4ff}
 #processNote{padding:0 18px 12px;font-size:12px}
-.telemetry{display:grid;grid-template-columns:1.45fr 1fr;align-items:center;gap:20px;padding:16px 20px;margin-top:16px}
+.telemetry{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);align-items:start;gap:10px 24px;padding:16px 20px;margin-top:16px}
 .graphTitle{display:flex;align-items:center;gap:16px;font-size:13px}
 .graphTitle b{margin-right:auto}
 .graphTitle span:before{content:"";display:inline-block;width:11px;height:3px;background:currentColor;vertical-align:middle;margin-right:6px}
 .cpu{color:#2764ea}.ram{color:#008a78}
 .graph svg{display:block;width:100%;height:76px;margin-top:10px}
-.graph polyline{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.facts{display:grid;grid-template-columns:1fr 1.3fr;gap:12px;line-height:1.55;color:var(--muted);font-size:12px}
+.graph polyline,.diskGraph path[id]{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.diskGraph{border-left:1px solid var(--line);padding-left:22px}
+.diskGraph .graphTitle{gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.diskGraph .read{color:#6845ce}.diskGraph .write{color:#ac5609}
+.diskCaption{display:flex;justify-content:space-between;font-size:12px;margin-top:5px;color:var(--muted)}
+#diskBusy.active{color:#087969;font-weight:600}
+#diskBusy.active:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#0aad82}
+.facts{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;display:grid;grid-template-columns:1fr 1fr 1.2fr 1.4fr;gap:12px;line-height:1.55;color:var(--muted);font-size:12px}
 .facts b{display:block;font-size:14px;color:#142a48;font-variant-numeric:tabular-nums}
 #telemetry:not([hidden])+.panes .scroll{max-height:max(240px,calc(100vh - 630px))}
-@media(max-width:1080px){.telemetry{grid-template-columns:1fr 1fr;padding:14px}.facts b{font-size:12px}.tools{gap:5px}.tools button{padding:8px}.tabs button{padding:5px}.search{width:36%}}
+@media(max-width:1080px){.telemetry{padding:14px;column-gap:12px}.diskGraph{padding-left:12px}.graphTitle,.diskGraph .graphTitle{font-size:12px;gap:6px}.diskCaption{font-size:11px}.facts b{font-size:12px}.tools{gap:5px}.tools button{padding:8px}.tabs button{padding:5px}.search{width:36%}}
 .views{display:flex;gap:18px;border-bottom:1px solid #dce5f1;margin-top:12px}
 .views button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 2px;color:#586c88}
 .views .active{color:var(--blue);border-color:var(--blue)}
@@ -120,3 +126,4 @@ footer{justify-content:flex-end;margin-top:22px}
 #userDetail p{font-size:12px;margin-top:10px}
 #userDetail dl div{padding:7px 0}
 #none:not(:empty){padding:22px;text-align:center}
+.diskGraph path[id]{stroke-linecap:round}

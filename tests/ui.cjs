@@ -11,6 +11,12 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   page.on('pageerror',e=>errors.push(e.message));
   await page.evaluateOnNewDocument(()=>{
    window.go={main:{Desktop:{
+    Operations:async()=>[
+      {Group:'web',Code:'new-proxy',Label:'เพิ่ม Proxy',Fields:'engine domain port',Write:true,Sudo:true},
+      {Group:'web',Code:'web-logs',Label:'ติดตาม Log',Fields:'engine domain',Write:false,Sudo:true},
+      {Group:'db',Code:'db-list',Label:'รายชื่อฐาน MariaDB',Fields:'',Write:false,Sudo:true}
+    ],
+    Hosting:async group=>{window.inventoryReads=(window.inventoryReads||0)+1;return {Source:'NO_PANEL',Rows:[['app.example.org','nginx',null,'enabled',null,'Desktop']]};},
     Tools:async()=>{window.probes=(window.probes||0)+1;return {space:true,versions:true};},
     Preview:async(action,target,admin)=>(admin?'sudo -- ':'')+(action==='space'?'df -hT':action+' '+target),
     Files:async()=>({Path:'/home/user',Entries:[{Name:'<b>test</b>',Regular:true,Mode:'-rw-------',Size:512,Modified:1}]}),
@@ -29,7 +35,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Tick:async process=>{
       window.ticks=(window.ticks||0)+1;
       if(process)window.proc=true;
-      return {CPU:window.ticks,Receive:100,Transmit:80,Memory:1000,MemoryUsed:300,
+      return {CPU:window.ticks,DiskIO:window.ticks>1?{Read:1024,Write:2097152,Busy:42.5,Device:'nvme0n1'}:null,Receive:100,Transmit:80,Memory:1000,MemoryUsed:300,
         Swap:0,Load:['1','2','3'],Uptime:500,
         Processes:process?[{Name:'test-job',PID:4,CPU:12,Memory:8}]:null};
     },
@@ -61,6 +67,11 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.waitForSelector('#servers button');
   await page.click('#servers button');
   await page.waitForFunction(()=>window.ticks>=2);
+  assert.equal(await page.$eval('#readRate',n=>n.textContent),'1.0 KiB/s');
+  assert.equal(await page.$eval('#writeRate',n=>n.textContent),'2.0 MiB/s');
+  assert.match(await page.$eval('#diskBusy',n=>n.textContent),/nvme0n1.*42.5%/);
+  assert.match(await page.$eval('#readPlot',n=>n.getAttribute('d')),/^M/);
+  assert.match(await page.$eval('#writePlot',n=>n.getAttribute('d')),/^M/);
   assert.equal(await page.$eval('#dialog',n=>n.open),false);
   assert.equal(await page.evaluate(()=>window.proc),undefined);
   await page.click('#process');
@@ -83,6 +94,27 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#userDetail button:not(.linkButton)');
   assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.profiles)[0].customers[0]),'1001:deploy');
   await page.click('#overview');
+  await page.click('#hostingTab');
+  await page.waitForSelector('[data-operation=new-proxy]');
+  assert.equal(await page.evaluate(()=>window.inventoryReads),undefined);
+  await page.click('#inventoryReload');
+  await page.waitForSelector('#inventoryTable button');
+  await page.click('#inventoryTable button');
+  await page.click('#options button');
+  assert.equal(await page.$eval('#taskFields [name=domain]',n=>n.value),'app.example.org');
+  await page.click('#taskCancel');
+  await page.click('[data-operation=new-proxy]');
+  await page.type('#taskFields [name=domain]','test.example.org');
+  await page.type('#taskFields [name=port]','8080');
+  await page.click('#taskForm .primary');
+  await page.click('#admin');
+  assert.match(await page.$eval('#preview',n=>n.textContent),/^sudo -- host\/new-proxy .*8080/);
+  await page.click('#dismiss');
+  assert.equal(await page.evaluate(()=>window.opened),undefined);
+  await page.type('#findOperation','mariadb');
+  await page.click('[data-operation=db-list]');
+  assert.match(await page.$eval('#preview',n=>n.textContent),/host\/db-list/);
+  await page.click('#dismiss');
   await page.click('#toolTab');
   await page.waitForSelector('[data-tool=space][data-available=true]');
   assert.equal(await page.$$eval('[data-tool]',list=>list.length),29);
@@ -150,6 +182,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('SSH tools, previews, terminal tabs, SFTP, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('Hosting, SSH tools, previews, terminal tabs, SFTP, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

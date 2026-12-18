@@ -101,6 +101,18 @@ func testRemotePTY(t *testing.T, d *Desktop) {
 	}
 }
 func testReports(t *testing.T, d *Desktop) {
+	inventory, err := d.Hosting("runtime")
+	if err != nil || inventory.Source != "system" {
+		t.Fatal(err)
+	}
+	idHost, err := d.OpenShell(80, 25, "host/job-reboot-required", "{}", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.CloseShell(idHost)
+	if b, err := d.ShellRead(idHost); err != nil || b == "" {
+		t.Fatal(err)
+	}
 	tools, err := d.Tools()
 	if err != nil || !tools["space"] || !tools["versions"] || len(tools) != len(reports) {
 		t.Fatal(tools, err)

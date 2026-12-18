@@ -1,5 +1,5 @@
 'use strict';
-const sections={overview:'dashboard',users:'accounts',fileTab:'filePage',toolTab:'toolPage',termTab:'consolePage'};
+const sections={overview:'dashboard',users:'accounts',hostingTab:'hostingPage',fileTab:'filePage',toolTab:'toolPage',termTab:'consolePage'};
 let folderPath='',modalDone=null;
 function page(section){
   if(section!=='consolePage')document.body.classList.remove('wideTerminal');
@@ -15,6 +15,7 @@ function page(section){
 }
 function clearWorkspace(){
   for(const shell of [...shells])discard(shell);
+  resetHosting();
   resetTools();
   folderPath='';$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
   $('preview').textContent='';
@@ -59,14 +60,14 @@ function choices(title,items){
 }
 const elevated=['nginx','apache','certs','firewall','errors','follow','logins','start','stop','restart','reload','enable','disable','status','logs','tail','id','passwd','create-user','lock','unlock','expiry','user-jobs','terminate','process'];
 const writes=['start','stop','restart','reload','enable','disable','passwd','create-user','lock','unlock','terminate','edit','edit-cron'];
-async function action(label,code,target=''){
+async function action(label,code,target='',operation=null){
   if(busy||!api)return;
   const host=current;
   let sudo=false,revision=0;
   const warning=code==='lock'?'ล็อกเฉพาะรหัสผ่าน Linux ผู้ที่มีกุญแจ SSH อาจยังเข้าใช้ได้':
-    writes.includes(code)?'คำสั่งนี้อาจเปลี่ยนแปลงระบบจริง ตรวจสอบเครื่องและเป้าหมายก่อนยืนยัน':'เปิดแท็บใหม่เพื่อแสดงผลและรับคำสั่งต่อใน Terminal';
-  const prompt=modal(label,host?warning:'ตัวอย่างคำสั่ง · เชื่อมต่อเครื่องก่อนเรียกใช้งาน',host?'เรียกคำสั่ง':null);
-  $('adminRow').hidden=!elevated.includes(code);
+    (operation?.Write||writes.includes(code))?'คำสั่งนี้อาจเปลี่ยนแปลงระบบจริง ตรวจสอบเครื่องและเป้าหมายก่อนยืนยัน':'เปิดแท็บใหม่เพื่อแสดงผลและรับคำสั่งต่อใน Terminal';
+  const prompt=modal(label,host?[warning,operation?.note].filter(Boolean).join(' · '):'ตัวอย่างคำสั่ง · เชื่อมต่อเครื่องก่อนเรียกใช้งาน',host?'เรียกคำสั่ง':null);
+  $('adminRow').hidden=operation?!operation.Sudo:!elevated.includes(code);
   async function preview(){
     const id=++revision;
     sudo=$('admin').checked;
@@ -141,6 +142,7 @@ function wireWorkspace(){
     }
     $('toolGrid').append(card);
   }
+  wireHosting();
   $('newUser').onclick=async()=>{
     const name=await modal('สร้างผู้ใช้ Linux','สร้างบัญชีระบบพร้อม Home แยกจากบัญชีลูกค้า BluPanel','ดูคำสั่ง',{label:'ชื่อผู้ใช้'});
     if(name)action('สร้างบัญชี '+name,'create-user',name);

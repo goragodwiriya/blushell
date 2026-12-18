@@ -1,8 +1,8 @@
-# BluPanel Desktop 0.4.0
+# BluPanel Desktop 0.5.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one Linux server over SSH. No remote agent, PHP or web panel installation is required.
 
-[Tools](tools.png) · [Terminal](terminal.png) · [Sample user directory](users.png) · [Sample overview](overview.png)
+[Hosting](hosting.png) · [Tools](tools.png) · [Terminal](terminal.png) · [Sample user directory](users.png) · [Sample overview](overview.png)
 
 ## Connecting
 
@@ -11,6 +11,19 @@ A standalone Thai desktop UI for Linux and Windows. Go and Wails connect to one 
 3. Select an OpenSSH or PEM private key. Click **เชื่อมต่อ**. For encrypted keys first unlock the matching identity locally with ssh-add. The desktop uses SSH_AUTH_SOCK on Linux or OpenSSH Authentication Agent on Windows. Encrypted PEM files without an embedded public key need a matching .pub file. There is no key passphrase field. If the host accepts SSH password authentication, choose **รหัสผ่านบัญชี SSH** to use it instead. Authentication material stays in memory for new connections to this server until switching hosts, disconnecting or closing the app.
 4. Select **เปิด Terminal โดยตรง** for a shell without the dashboard. The profile remembers the startup mode and authentication method. Enter the SSH account password each time you sign in with a password. With profile and key location recall enabled, click a saved server to connect. Select **•••** to change files, opt out of key location recall or remove the profile. Removing a profile leaves the key file intact.
 5. On first launch the app imports existing WebView profiles. It stores profile metadata and customer tags in BluPanelDesktop/profiles.json and key paths under key-paths in the OS user configuration directory. These are plain text. The app does not copy private key contents or persist passwords. Saving a password profile removes the previously saved key path for that profile. Select a file again if the path was never saved or moved.
+
+## Hosting
+
+Open **โฮสติ้ง** to search 90 operations in 11 categories. Select a category and press **อ่านข้อมูล** for a single SSH inventory request. Click a linked name for prefilled actions. Verify the host and preview before **เรียกคำสั่ง**. Read again after completion. A diamond marks operations that may change data or configuration.
+
+- **Websites and PHP** create static, PHP-FPM or loopback HTTP proxy sites, add aliases, change PHP version or upstream port, enable and disable Desktop virtual hosts. The script tests configuration before reload and restores files or links on validation or reload failure. It uses port 80, Debian/Ubuntu sites-available and sites-enabled, an existing Linux user and `/var/www/blu-<domain>/public`. Select an installed PHP-FPM version. The shared system pool and version-wide settings suit mutually trusted sites.
+- **Customers and quotas** show BluHost limits, expiry and SFTP status. Linux account actions operate separately. A nologin user still requires suitable SSH policy for SFTP and directory isolation.
+- **DNS and SSL** review records, check and reload BIND, add or remove individual A/AAAA records via nsupdate -l where local dynamic updates are enabled. Verify DNS and web configuration before using system Certbot for HTTPS.
+- **Databases and mail** inspect or create MariaDB/PostgreSQL databases and grant or revoke MariaDB privileges for existing localhost accounts. Inspect Postfix queues, hold, release or retry a single item, check Dovecot quotas and validate Rspamd.
+- **Backups** create directory or database backups under the remote SSH user’s `~/blu-backups`. Restore trusted archives into a new directory or database after SHA256 verification. Database tools must support login for this account without embedded passwords. Open a backup in SFTP to download it.
+- **Security, traffic, logs and system jobs** inspect SSH, UFW, Fail2ban, daily traffic, audit events and logs. Monitor services, edit Cron and manage packages.
+
+Hosting uses Bash and installed server tools. Optional sudo runs the entire previewed script. With permission and sqlite3 or Python 3, the app reads `/var/lib/phpcp/panel.db` in read-only mode. Tables show up to 500 rows per category. System commands remain available without the database. Actions neither sync to BluHost nor call its agent. Panel-specific functions including hosting plans, virtual mailbox creation and offsite backup policy require separate management.
 
 ## Available SSH tasks
 
@@ -43,8 +56,11 @@ One SSH transport carries sequential samples. Delays depend on the host and netw
 |---|---|
 | CPU, RAM, swap, aggregate network rates excluding lo | 1 second |
 | 1, 5 and 15 minute load averages | 5 seconds |
-| Root filesystem and systemd services | 30 seconds |
+| Aggregate disk I/O | 1 second |
+| Root filesystem space and systemd services | 30 seconds |
 | Up to 200 processes sorted by lifetime average CPU from ps | 3 seconds while visible |
+
+**Disk I/O** plots reads in purple and writes in orange for 60 seconds on a shared automatic scale. The busiest device and percentage below indicate time spent handling I/O. The root disk card displays space consumption. The live script samples `/proc/diskstats` within the existing SSH loop and derives rates from consecutive whole-device counters for sd, hd, vd, xvd, NVMe, MMC, DASD and pmem. Missing readings show dashes. A measured idle interval shows zero.
 
 The in-memory CPU and RAM chart covers 60 seconds. Network rates require two samples and include virtual interfaces. **พัก** closes the live connection but retains authentication material in memory. **เริ่ม** reconnects. **รีเฟรช** refreshes the active view. A broken stream stops sampling and retains the last readings. **ตัดการเชื่อมต่อ** closes all sessions and returns to the demo.
 

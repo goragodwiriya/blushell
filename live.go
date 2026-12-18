@@ -14,7 +14,14 @@ import (
 //go:embed live.sh
 var liveScript string
 
+type diskReading struct{ read, written, ticks int64 }
+type DiskActivity struct {
+	Read, Write, Busy float64
+	Device            string
+}
+
 type counters struct {
+	disks               map[string]diskReading
 	total, idle, rx, tx int64
 	seconds             float64
 }
@@ -24,6 +31,7 @@ type Process struct {
 	Name        string
 }
 type Sample struct {
+	DiskIO                                                     *DiskActivity
 	CPU, Receive, Transmit                                     *float64
 	Memory, MemoryUsed, Swap, SwapUsed, Uptime, Disk, DiskUsed int64
 	Load                                                       []string
@@ -163,6 +171,18 @@ func (m *monitor) parseFrame(flags string) (Sample, error) {
 					v.Transmit = &tx
 				}
 			}
+		case "I":
+			if len(fields) != 5 {
+				continue
+			}
+			var disk diskReading
+			if _, err := fmt.Sscan(strings.Join(fields[2:], " "), &disk.read, &disk.written, &disk.ticks); err != nil || disk.read < 0 || disk.written < 0 || disk.ticks < 0 {
+				continue
+			}
+			if now.disks == nil {
+				now.disks = make(map[string]diskReading)
+			}
+			now.disks[fields[1]] = disk
 		case "L":
 			if len(fields) != 4 {
 				return v, invalid
@@ -194,9 +214,40 @@ func (m *monitor) parseFrame(flags string) (Sample, error) {
 			if now.total <= 0 || (strings.Contains(flags, "D") && (v.Disk == 0 || v.Services == nil)) || (strings.Contains(flags, "L") && v.Load == nil) {
 				return v, invalid
 			}
+			v.DiskIO = diskActivity(prev, now)
 			m.last = now
 			return v, nil
 		}
 	}
 	return v, invalid
+}
+
+// Diskstats counts 512-byte sectors and milliseconds in flight. Throughput
+// adds across devices. Busy time is the maximum, not the sum or the mean.
+func diskActivity(prev, now counters) *DiskActivity {
+	elapsed := now.seconds - prev.seconds
+	if elapsed <= 0 || prev.seconds <= 0 {
+		return nil
+	}
+	var out *DiskActivity
+	for name, cur := range now.disks {
+		old, ok := prev.disks[name]
+		if !ok || cur.read < old.read || cur.written < old.written || cur.ticks < old.ticks {
+			continue
+		}
+		if out == nil {
+			out = &DiskActivity{}
+		}
+		out.Read += float64(cur.read-old.read) * 512 / elapsed
+		out.Write += float64(cur.written-old.written) * 512 / elapsed
+		busy := float64(cur.ticks-old.ticks) / (elapsed * 10)
+		if busy > out.Busy || (busy > 0 && busy == out.Busy && name < out.Device) {
+			out.Busy = busy
+			out.Device = name
+		}
+	}
+	if out != nil {
+		out.Busy = math.Round(math.Min(100, out.Busy)*10) / 10
+	}
+	return out
 }

@@ -10,7 +10,13 @@ while IFS= read -r flags; do
     /^SwapFree:/ {sf=$2}
     FILENAME=="/proc/uptime" {uptime=$1}
     FILENAME=="/proc/net/dev" && $1 ~ /:$/ && $1!="lo:" {rx+=$2;tx+=$10}
-    END {printf "M %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.2f\n", t,idle,mt,ma,st,sf,rx,tx,uptime}
+    END {printf "M %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.2f\n", t,idle,mt,ma,st,sf,rx,tx,uptime
+      # Whole devices only. getline lets CPU and RAM continue on restricted hosts.
+      while ((getline < "/proc/diskstats") > 0) {
+        if (NF>=14 && $3 ~ /^((sd|hd|vd|xvd)[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+|dasd[a-z]+|pmem[0-9]+)$/)
+          print "I",$3,$6,$10,$13
+      }
+    }
   ' /proc/stat /proc/meminfo /proc/uptime /proc/net/dev
   case "$flags" in *L*) awk '{print "L",$1,$2,$3}' /proc/loadavg;; esac
   case "$flags" in *D*)

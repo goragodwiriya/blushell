@@ -26,7 +26,7 @@
 <h4>เซิร์ฟเวอร์ของฉัน</h4>
 <div id="servers"></div>
 <button class="item" id="demo"><svg><use href="#server"/></svg><span>web-01<small>ข้อมูลตัวอย่าง</small></span></button>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.4.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.5.0</small></div></div>
 </aside>
 <main>
 <header><span>เซิร์ฟเวอร์</span><span class="sep">/</span><b id="crumb"></b><span id="mode"></span></header>
@@ -41,7 +41,31 @@
 </section>
 <div id="notice" role="status" hidden></div>
 <nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="users">บัญชีผู้ใช้</button>
-<button id="fileTab">ไฟล์ SFTP</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<button id="hostingTab">โฮสติ้ง</button><button id="fileTab">ไฟล์ SFTP</button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
+<section id="hostingPage" hidden>
+<div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
+<div class="hostingLayout">
+<div class="panel" id="categories"></div>
+<div class="hostingContent">
+<section class="panel hostCard">
+<div class="hostTitle"><h2 id="categoryName"></h2><button id="inventoryReload">อ่านข้อมูล</button></div>
+<p id="categoryNote"></p>
+<div id="inventoryScroll"><table id="inventoryTable"></table></div>
+<p id="inventoryNote" role="status"></p>
+</section>
+<section class="panel hostCard">
+<h2>งานผ่าน SSH</h2>
+<p id="operationNote">ดูคำสั่งก่อนยืนยัน · งานที่เปลี่ยนระบบมีเครื่องหมาย ◆</p>
+<div id="operationList"></div>
+</section>
+</div>
+</div>
+</section>
+<dialog id="taskDialog" aria-labelledby="taskTitle"><form id="taskForm">
+<h2 id="taskTitle"></h2><p id="taskInfo"></p>
+<div id="taskFields"></div>
+<footer><button id="taskCancel" type="button">ยกเลิก</button><button class="primary" type="submit">ดูคำสั่ง</button></footer>
+</form></dialog>
 <section id="consolePage" hidden>
 <div class="terminalBar">
 <div id="shellTabs"></div>
@@ -80,6 +104,14 @@
 <path d="M0 1H600M0 50H600M0 99H600" stroke="#e5ebf4" stroke-dasharray="4 4"/>
 <polyline id="ramPlot" stroke="#0ba88e"/><polyline id="cpuPlot" stroke="#2764ea"/>
 </svg></div>
+<div class="graph diskGraph">
+<div class="graphTitle"><b>Disk I/O · 60 วินาที</b><span class="read">อ่าน <strong id="readRate">—</strong></span><span class="write">เขียน <strong id="writeRate">—</strong></span></div>
+<svg viewBox="0 0 600 100" preserveAspectRatio="none" role="img" aria-label="อัตราอ่านและเขียนดิสก์ทุกลูกย้อนหลัง 60 วินาที">
+<path d="M0 1H600M0 50H600M0 99H600" stroke="#e5ebf4" stroke-dasharray="4 4"/>
+<path id="readPlot" stroke="#7655df"/><path id="writePlot" stroke="#dc7417"/>
+</svg>
+<div class="diskCaption"><span id="diskScale"></span><span id="diskBusy" title="สัดส่วนเวลาที่มีงาน I/O ของดิสก์ที่ทำงานมากที่สุด"></span></div>
+</div>
 <div class="facts">
 <div>รับข้อมูล<b id="rx"></b></div><div>ส่งข้อมูล<b id="tx"></b></div>
 <div>Swap<b id="swap"></b></div><div>โหลด 1 / 5 / 15 นาที<b id="load"></b></div>
@@ -135,5 +167,6 @@
 <script src="terminal.js"></script>
 <script src="workspace.js"></script>
 <script src="accounts.js"></script>
+<script src="hosting.js"></script>
 <script src="app.js"></script>
 </body></html>
