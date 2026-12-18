@@ -24,7 +24,7 @@ function captureView(){
     case 'filePage':
       return folderPath?{...view,label:folderPath,dir:folderPath}:null;
     case 'consolePage':
-      return activeShell?.id?{...view,label:activeShell.label,shell:activeShell.id,wide:document.body.classList.contains('wideTerminal')}:null;
+      return activeShell?.id?{...view,label:activeShell.label,shell:activeShell.key,wide:document.body.classList.contains('wideTerminal')}:null;
     case 'toolPage':
       return {...view,label:'เครื่องมือ'};
     case 'logPage':
@@ -88,7 +88,7 @@ function restoreView(view,folder){
     case 'consolePage':
       document.body.classList.toggle('wideTerminal',view.wide);
       syncTerminalLayout();
-      selectShell([...shells].find(s=>s.id===view.shell));
+      selectShell([...shells].find(s=>s.key===view.shell));
       break;
   }
   const pane=scrollAreas[view.page]&&document.querySelector(scrollAreas[view.page]);

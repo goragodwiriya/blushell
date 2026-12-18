@@ -61,7 +61,8 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       window.opened=[...(window.opened||[]),action];return window.opened.length;
     },
     ShellWrite:async(id,data)=>window.typed.push([id,new TextDecoder().decode(Uint8Array.from(atob(data),c=>c.charCodeAt(0)))]),
-    ShellRead:async()=>new Promise(()=>{}),
+    ShellRead:async id=>new Promise(resolve=>{(window.readers??={})[id]=resolve;}),
+    SaveTerminalText:async(label,text)=>{window.savedText=[label,text];return true;},
     CloseShell:async()=>{},
     ResizeShell:async()=>{},
     Inspect:async()=>'pin',
@@ -631,6 +632,107 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   }
   await page.waitForFunction(()=>activeShell.colors.length===3);
   await page.waitForFunction(()=>document.querySelectorAll('.screen:not([hidden]) .xterm-rows>div')[1].querySelector('span')?.style.color==='rgb(255, 135, 143)');
+  // Search the scrollback: wide characters and terminal-wrapped lines map
+  // back to exact cells, Enter goes up, Shift+Enter down, and both wrap.
+  const cols=await page.evaluate(()=>activeShell.term.cols);
+  await output('\r\n'+Array.from({length:120},(_,i)=>'row '+i).join('\r\n')+'\r\n中文needle one\r\n'+'x'.repeat(cols-3)+'needle two\r\n'+
+    Array.from({length:60},(_,i)=>'tail '+i).join('\r\n')+'\r\nNEEDLE three\r\nops@demo:~$ ');
+  const shortcut=async(code,...mods)=>{
+    for(const m of mods)await page.keyboard.down(m);
+    await page.keyboard.press(code);
+    for(const m of mods.reverse())await page.keyboard.up(m);
+  };
+  const typedBefore=await page.evaluate(()=>window.typed.length);
+  await page.evaluate(()=>activeShell.term.focus());
+  await shortcut('KeyF','Control','Shift');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'findText');
+  await page.type('#findText','needle');
+  await page.waitForFunction(()=>document.getElementById('findCount').textContent==='3/3');
+  assert.equal(await page.evaluate(()=>activeShell.term.getSelection()),'NEEDLE');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#findCount',n=>n.textContent),'2/3');
+  assert.equal(await page.evaluate(()=>activeShell.term.getSelection()),'needle');
+  assert.equal(await page.evaluate(()=>{const b=activeShell.term.buffer.active;return b.viewportY<b.baseY;}),true);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#findCount',n=>n.textContent),'1/3');
+  assert.equal(await page.evaluate(()=>activeShell.term.getSelection()),'needle');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval('#findCount',n=>n.textContent),'3/3');
+  await shortcut('Enter','Shift');
+  assert.equal(await page.$eval('#findCount',n=>n.textContent),'1/3');
+  await page.click('#findCase');
+  assert.equal(await page.$eval('#findCount',n=>n.textContent),'1/2');
+  await page.click('#findText',{clickCount:3});
+  await page.type('#findText','Needle');
+  await page.waitForFunction(()=>document.getElementById('findCount').textContent==='ไม่พบ');
+  assert.equal(await page.$eval('#findText',n=>n.className),'missing');
+  assert.equal(await page.evaluate(()=>activeShell.term.hasSelection()),false);
+  await page.keyboard.press('Escape');
+  assert.equal(await shown('#findBar'),false);
+  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('xterm-helper-textarea')),true);
+  await page.$eval('#findCase',n=>n.checked=false);
+  assert.equal(await page.evaluate(()=>window.typed.length),typedBefore);
+  // Text size: Ctrl+Shift+= and Ctrl+wheel; plain Ctrl+- stays with the shell.
+  await page.evaluate(()=>activeShell.term.focus());
+  await shortcut('Equal','Control','Shift');
+  assert.equal(await page.evaluate(()=>activeShell.term.options.fontSize),15);
+  assert.equal(await page.$eval('#fontReset',n=>n.textContent),'15');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('blu-terminal-font')),'15');
+  await page.click('#fontSmaller');await page.click('#fontSmaller');
+  assert.equal(await page.evaluate(()=>activeShell.term.options.fontSize),13);
+  const screen=await page.$eval('#screens',n=>{const r=n.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2];});
+  await page.mouse.move(...screen);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel({deltaY:-100});
+  await page.keyboard.up('Control');
+  await page.waitForFunction(()=>activeShell.term.options.fontSize===14);
+  await page.evaluate(()=>activeShell.term.focus());
+  await shortcut('Minus','Control');
+  assert.equal(await page.evaluate(()=>activeShell.term.options.fontSize),14);
+  await page.evaluate(()=>window.typed.length=0);
+  await page.click('#fontBigger');
+  await shortcut('Digit0','Control','Shift');
+  assert.equal(await page.evaluate(()=>activeShell.term.options.fontSize),14);
+  // Save joins wrapped rows and drops trailing blank lines.
+  await page.click('#saveText');
+  await page.waitForFunction(()=>window.savedText);
+  const [savedLabel,savedText]=await page.evaluate(()=>window.savedText);
+  assert.equal(savedLabel,'Shell 2');
+  assert.equal(savedText.includes('\n中文needle one\n'+'x'.repeat(cols-3)+'needle two\ntail 0\n'),true);
+  assert.match(savedText,/\nNEEDLE three\nops@demo:~\$ \n$/);
+  assert.equal(await page.$eval('#notice',n=>n.textContent),'บันทึกข้อความของ Shell 2 แล้ว');
+  // A dropped shell reopens in the same tab with its text kept, by button or Enter.
+  await output('\x1b[?1049h\x1b[?1h\x1b[?1000h');
+  await page.evaluate(()=>window.readers[2](''));
+  await page.waitForSelector('.shellTab.selected.ended');
+  assert.deepEqual(await page.evaluate(()=>{const t=activeShell.term;return [t.buffer.active.type,t.modes.applicationCursorKeysMode,t.modes.mouseTrackingMode];}),['normal',false,'none']);
+  await page.evaluate(()=>window.typed.length=0);
+  assert.equal(await shown('#reconnect'),true);
+  assert.equal(await shown('#historyKeys'),false);
+  await page.waitForFunction(()=>tabText(activeShell).includes('[สิ้นสุดเซสชัน · กด Enter หรือปุ่มเชื่อมต่อใหม่เพื่อเปิด Shell ใหม่]'));
+  await page.evaluate(()=>activeShell.term.focus());
+  await page.keyboard.press('a');
+  assert.equal(await page.evaluate(()=>window.typed.length),0);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>activeShell.id===3&&!activeShell.ended);
+  assert.deepEqual(await page.evaluate(()=>[activeShell.key,activeShell.label,activeShell.tab.className]),[2,'Shell 2','shellTab selected']);
+  assert.equal(await shown('#reconnect'),false);
+  await page.waitForFunction(()=>/needle two[^]*\[เชื่อมต่อใหม่ /.test(tabText(activeShell)));
+  await page.keyboard.press('a');
+  await page.waitForFunction(()=>window.typed.at(-1)?.join()==='3,a');
+  // Command tabs never rerun by themselves.
+  await page.evaluate(()=>run(()=>newTerminal('space','',false,'พื้นที่')));
+  await page.waitForFunction(()=>activeShell.id===4);
+  await output('report line\r\n');
+  await page.evaluate(()=>window.readers[4](''));
+  await page.waitForSelector('.shellTab.selected.ended');
+  await page.waitForFunction(()=>/report line\n\n\[สิ้นสุดเซสชัน\]\n$/.test(tabText(activeShell)));
+  assert.equal(await shown('#reconnect'),false);
+  await page.evaluate(()=>activeShell.term.focus());
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>window.opened.length),4);
+  await page.click('.shellTab.selected button:last-child');
+  await page.waitForFunction(()=>activeShell?.key===2);
   await page.click('#fileTab');
   await page.waitForSelector('#fileRows button');
   assert.equal(await page.$('#fileRows b'),null);
@@ -790,7 +892,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.$eval('#editSource',el=>el.childElementCount),0);
 
   await page.click('#termTab');
-  assert.deepEqual(await page.evaluate(()=>window.opened),['space','']);
+  assert.deepEqual(await page.evaluate(()=>window.opened),['space','','','space']);
   await page.click('#disconnect');
   await page.click('#dismiss');
   assert.equal(await page.$$eval('.shellTab',list=>list.length),2);
@@ -843,6 +945,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

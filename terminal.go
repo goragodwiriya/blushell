@@ -4,9 +4,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -170,4 +173,48 @@ func (d *Desktop) CloseShell(id int) {
 		delete(t.items, id)
 		p.close()
 	}
+}
+
+// SaveTerminalText writes a tab's text to a file the user picks. The page
+// supplies the text and a label; the path comes only from the dialog.
+func (d *Desktop) SaveTerminalText(label, text string) (bool, error) {
+	if len(text) > 64<<20 {
+		return false, errors.New("ข้อความยาวเกินไป")
+	}
+	d.mu.Lock()
+	host := d.profile.Target.Host
+	d.mu.Unlock()
+	file, err := runtime.SaveFileDialog(d.ctx, runtime.SaveDialogOptions{
+		Title:           "บันทึกข้อความใน Terminal",
+		DefaultFilename: textName(host, label, time.Now()),
+		Filters:         []runtime.FileFilter{{DisplayName: "ข้อความ (*.txt)", Pattern: "*.txt"}},
+	})
+	if err != nil || file == "" {
+		return false, err
+	}
+	// Terminal output often holds secrets: keep a new file private.
+	return true, os.WriteFile(file, []byte(text), 0o600)
+}
+
+// textName builds a portable default filename such as
+// web1.example.org-Shell-3-20261218-204500.txt.
+func textName(host, label string, at time.Time) string {
+	keep := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			switch {
+			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+				return r
+			case r == ' ':
+				return '-'
+			}
+			return -1
+		}, s)
+	}
+	var parts []string
+	for _, part := range []string{keep(host), keep(label), at.Format("20060102-150405")} {
+		if part = strings.Trim(part, ".-"); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "-") + ".txt"
 }

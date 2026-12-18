@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.17.0
+# BluPanel Desktop 0.18.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -179,8 +179,18 @@ Each tab and SFTP use SSH connections independent of the dashboard. Shells remai
 | Ctrl+V | Paste on the normal screen. The alternate screen forwards this key to applications such as vi |
 | Ctrl+Shift+C / Ctrl+Shift+V | Copy or paste from the desktop clipboard, including on the alternate screen |
 | Ctrl+Shift+E | Open **ร่างคำสั่ง** with the selection. Edit using standard Ctrl+A/X/C/V/Z shortcuts |
+| Ctrl+Shift+F | Search the tab's text, see below |
+| Ctrl+Shift++ / Ctrl+Shift+- / Ctrl+Shift+0 | Larger, smaller or default text size; Ctrl+mouse wheel also works |
+| Enter in an ended tab | Open a new shell in the same tab |
 
 History controls use the remote shell and depend on its configuration. The desktop does not record a local keystroke history. **วางใน Terminal** pastes without adding Enter. Confirm multiline or control-character pastes because they may run commands immediately. Closing the editor clears the draft.
+
+### Search, text size, saving and reconnecting
+
+- **ค้นหา** (Ctrl+Shift+F) searches the open tab's text, the 5,000-line scrollback and the screen, not the shell's command history. It starts at the newest match at the bottom. Enter or ↑ moves up, Shift+Enter or ↓ moves down, wrapping at either end. The match is selected, so Ctrl+C copies it. Tick **Aa** to match case. Long lines that the terminal wrapped still match. Selected text becomes the search term when the bar opens. Esc closes it.
+- **ตัวอักษร − 14 +** at the bottom sets the text size from 9 to 28 for every tab at once. The desktop remembers it and tells the remote program the new screen size. Shortcuts use Ctrl+Shift because Ctrl+- is undo in Bash.
+- **บันทึก** writes all of the tab's text to a `.txt` file you choose, named after the host, the tab and the time by default. Wrapped lines are joined and colors removed. While a full-screen program such as vi is open, the file holds the text from before it started. A new file is readable by you only (0600 on Linux), because terminal text can hold passwords and other secrets.
+- **เชื่อมต่อใหม่** appears when a shell tab ends, for example after `exit` or a dropped network. Click it or press Enter to start a new shell in the same tab, below the old text. Tabs opened from a command in the tools, hosting or services views do not offer it, so commands such as restart or passwd never run again on their own; run them again from their view. When a session ends the desktop leaves any full-screen program's screen and mouse mode; the normal screen's text stays.
 
 ## Live dashboard
 

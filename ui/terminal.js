@@ -20,6 +20,7 @@ function selectShell(p){
     p.tab.scrollIntoView({inline:'nearest',block:'nearest'});
     p.term.focus();
   }else $('shellStatus').textContent='กด + Shell เพื่อเปิด Terminal';
+  if(!$('findBar').hidden)$('findCount').textContent='';
 }
 function discard(p){
   p.disposed=true;
@@ -39,7 +40,7 @@ async function closeShell(p){
   if(busy)return;
   if(!p.ended&&!await ask('ปิด '+p.label,'งานที่กำลังทำใน Terminal นี้อาจหยุดลง','ปิดแท็บ'))return;
   const id=p.id,wasActive=p===activeShell;
-  forgetShell(id);
+  forgetShell(p.key);
   discard(p);
   if(wasActive&&previousViews.length)navigate(false,true);
   if(id)await api.CloseShell(id);
@@ -71,9 +72,30 @@ async function receive(p){
   if(p.disposed)return;
   p.ended=true;
   p.term.options.disableStdin=true;
-  p.term.writeln('\r\n\x1b[90m['+status+']\x1b[0m');
+  // Leave a full-screen program's screen and modes so the history, this
+  // notice and any new session start from a sane terminal. Text is kept.
+  // 1049l also restores the saved cursor, so send it only from that screen.
+  p.term.write((p.term.buffer.active.type==='alternate'?'\x1b[?1049l':'')+endModes);
+  p.term.writeln('\r\n\x1b[90m['+status+(p.interactive?' · กด Enter หรือปุ่มเชื่อมต่อใหม่เพื่อเปิด Shell ใหม่':'')+']\x1b[0m');
   p.tab.classList.add('ended');
   if(p===activeShell){fitCurrent();showHistoryKeys();}
+}
+const endModes='\x1b[!p\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?25h\x1b[0m';
+// Only a plain shell reopens: command tabs (restart, passwd and the like)
+// must never run again by themselves. The old text stays above.
+async function reconnectShell(p=activeShell){
+  if(!p?.ended||!p.interactive||p.disposed||p.reconnecting)return;
+  p.reconnecting=true;
+  try{
+    const id=await api.OpenShell(p.term.cols,p.term.rows,'','',false);
+    if(p.disposed){api.CloseShell(id).catch(()=>{});return;}
+    p.id=id;p.ended=false;p.queue=Promise.resolve();
+    p.term.options.disableStdin=false;
+    p.term.writeln('\x1b[90m[เชื่อมต่อใหม่ '+new Date().toLocaleTimeString('th-TH')+']\x1b[0m');
+    p.tab.classList.remove('ended');
+    if(p===activeShell){fitCurrent();showHistoryKeys();p.term.focus();}
+    receive(p);
+  }finally{p.reconnecting=false;}
 }
 async function newTerminal(action='',target='',sudo=false,label='Shell'){
   if(!current)throw Error('กรุณาเชื่อมต่อเซิร์ฟเวอร์ก่อน');
@@ -82,7 +104,7 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
   const node=element('div',null,'screen');
   $('screens').append(node);
   const term=new Terminal({
-    fontFamily:'"DejaVu Sans Mono",Consolas,monospace',fontSize:14,lineHeight:1.17,
+    fontFamily:'"DejaVu Sans Mono",Consolas,monospace',fontSize:termFont,lineHeight:1.17,
     cursorBlink:true,scrollback:5000,allowProposedApi:true,
     theme:palette(),minimumContrastRatio:4.5
   });
@@ -98,6 +120,8 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
     p.id=await api.OpenShell(term.cols,term.rows,action,target,sudo);
   }catch(err){discard(p);if(origin)restoreView(origin);throw err;}
   saveView(origin);
+  // The session id changes on reconnect; history refers to the first one.
+  p.key=p.id;
   p.label=label+' '+p.id;select.textContent=p.label;
   term.onWriteParsed(()=>scheduleColors(p));
   term.onScroll(()=>scheduleColors(p));
@@ -109,6 +133,10 @@ async function newTerminal(action='',target='',sudo=false,label='Shell'){
     if(!p.disposed&&!p.ended)api.ResizeShell(p.id,cols,rows).catch(()=>{});
   });
   term.attachCustomKeyEventHandler(ev=>{
+    if(p.ended&&p.interactive&&ev.key==='Enter'&&!ev.ctrlKey&&!ev.altKey&&!ev.metaKey&&!ev.shiftKey){
+      if(ev.type==='keydown'&&!ev.repeat)run(()=>reconnectShell(p));
+      return false;
+    }
     if(!ev.ctrlKey||ev.altKey||ev.metaKey||ev.isComposing)return true;
     const normal=term.buffer.active.type==='normal';
     let handler;
@@ -162,6 +190,7 @@ async function pasteText(){
 function showHistoryKeys(){
   const p=activeShell;
   $('historyKeys').hidden=!p?.interactive||!p.id||p.ended||p.term.buffer.active.type!=='normal';
+  $('reconnect').hidden=!p?.interactive||!p.ended;
 }
 function historyKey(key){
   const p=activeShell;
@@ -182,6 +211,8 @@ function openDraft(){
 }
 function wireTerminal(){
   initColors();
+  wireTerminalTools();
+  $('reconnect').onclick=()=>run(()=>reconnectShell());
   $('copy').onclick=copyText;$('paste').onclick=pasteText;
   $('historyUp').onclick=()=>historyKey('A');
   $('historyDown').onclick=()=>historyKey('B');

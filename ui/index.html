@@ -36,7 +36,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.17.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.18.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -86,20 +86,37 @@
 <select id="termTheme" aria-label="สี Terminal" title="สี Terminal">
 <option value="dark">สีอัตโนมัติ</option><option value="light">พื้นสว่าง</option><option value="ansi">ANSI เท่านั้น</option>
 </select>
+<button id="findOpen" title="ค้นหาข้อความในแท็บนี้ · Ctrl+Shift+F">ค้นหา</button>
 <button id="editCommand" title="แก้ไขข้อความก่อนวาง · Ctrl+Shift+E">ร่างคำสั่ง</button>
 <button id="copy" title="Ctrl+C เมื่อเลือกข้อความ หรือ Ctrl+Shift+C">คัดลอก</button>
 <button id="paste" title="Ctrl+V หรือ Ctrl+Shift+V">วาง</button>
+<button id="saveText" title="บันทึกข้อความทั้งหมดในแท็บนี้เป็นไฟล์ .txt">บันทึก</button>
 <button id="expand">ขยาย</button>
 </div>
-<div id="screens"></div>
+<div id="screens">
+<div id="findBar" hidden>
+<input id="findText" type="search" placeholder="ค้นหาในแท็บนี้" aria-label="ค้นหาข้อความใน Terminal" spellcheck="false" autocomplete="off">
+<span id="findCount" aria-live="polite"></span>
+<button id="findUp" aria-label="รายการก่อนหน้า" title="รายการก่อนหน้า (ขึ้น) · Enter">↑</button>
+<button id="findDown" aria-label="รายการถัดไป" title="รายการถัดไป (ลง) · Shift+Enter">↓</button>
+<label title="แยกตัวพิมพ์ใหญ่และเล็ก"><input type="checkbox" id="findCase"> Aa</label>
+<button id="findClose" aria-label="ปิดการค้นหา" title="ปิด · Esc">×</button>
+</div>
+</div>
 <div class="foot terminalFoot">
 <span id="shellStatus"></span>
+<button id="reconnect" hidden title="เปิด Shell ใหม่ในแท็บนี้ ข้อความเดิมยังอยู่ · Enter">เชื่อมต่อใหม่</button>
 <div id="historyKeys" hidden>ประวัติ
 <button id="historyUp" aria-label="คำสั่งก่อนหน้า" title="คำสั่งก่อนหน้า">↑</button>
 <button id="historyDown" aria-label="คำสั่งถัดไป" title="คำสั่งถัดไป">↓</button>
 <button id="historySearch" title="ค้นหาประวัติของ Shell ปลายทาง">ค้นหา Ctrl+R</button>
 </div>
-<span>Ctrl+C คัดลอกเมื่อเลือก หรือหยุดงาน · Ctrl+V วาง</span>
+<div id="fontZoom">ตัวอักษร
+<button id="fontSmaller" aria-label="ตัวอักษรเล็กลง" title="เล็กลง · Ctrl+Shift+- หรือ Ctrl+หมุนล้อเมาส์">−</button>
+<button id="fontReset" title="ขนาดปกติ · Ctrl+Shift+0">14</button>
+<button id="fontBigger" aria-label="ตัวอักษรใหญ่ขึ้น" title="ใหญ่ขึ้น · Ctrl+Shift++ หรือ Ctrl+หมุนล้อเมาส์">+</button>
+</div>
+<span>Ctrl+C คัดลอกเมื่อเลือก หรือหยุดงาน · Ctrl+V วาง · Ctrl+Shift+F ค้นหา</span>
 </div>
 <dialog id="draftDialog" aria-labelledby="draftTitle">
 <h2 id="draftTitle">ร่างคำสั่ง</h2>
@@ -338,6 +355,7 @@
 <script src="live.js"></script>
 <script src="terminal-colors.js"></script>
 <script src="terminal.js"></script>
+<script src="terminal-tools.js"></script>
 <script src="workspace.js"></script>
 <script src="accounts.js"></script>
 <script src="hosting.js"></script>
