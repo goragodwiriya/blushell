@@ -141,8 +141,9 @@ func TestLocalSSH(t *testing.T) {
 		if snap, err := d.Login(p, false, "", true, "test-only"); err != nil || !snap.TerminalOnly {
 			t.Fatal("ppk login", err)
 		}
-		d.path, d.selected = os.Getenv("BLU_TEST_KEY"), p
 	}
+	// A login clears the dialog's key selection; choose the key again.
+	d.path, d.selected = os.Getenv("BLU_TEST_KEY"), p
 	if err = ring.Add(agent.AddedKey{PrivateKey: private}); err != nil {
 		t.Fatal(err)
 	}
