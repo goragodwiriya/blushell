@@ -25,7 +25,10 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
    window.batches=[];window.transferCalls=[];
    window.addBatch=o=>window.batches.push({ID:window.batches.length+1,Upload:false,Label:'',From:'',To:'',Overwrite:false,State:'queued',Files:0,Finished:0,Skipped:0,Failed:0,
      Bytes:0,Done:0,Moved:0,Current:'',Errors:[],Started:0,Ended:0,...o});
-   window.runtime={ClipboardGetText:async()=>window.clipText,ClipboardSetText:async value=>window.clipText=value};
+   window.events={};window.answers=[];
+   window.emit=(name,data)=>(window.events[name]||[]).forEach(fn=>fn(data));
+   window.runtime={ClipboardGetText:async()=>window.clipText,ClipboardSetText:async value=>window.clipText=value,
+    EventsOn:(name,fn)=>(window.events[name]||=[]).push(fn)};
    window.go={main:{Desktop:{
     Operations:async()=>[
       {Group:'web',Code:'new-proxy',Label:'เพิ่ม Proxy',Fields:'engine domain port',Write:true,Sudo:true},
@@ -151,8 +154,18 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     },
     SavedKey:async()=>sessionStorage.getItem('key')||'',
     ChooseKey:async()=>'id_test',
+    Answer:async(id,answers,ok)=>{window.answers.push([id,answers,ok]);window.answered?.({answers,ok});return true;},
     Login:async(p,remember,password,direct,passphrase)=>{
      window.loginProfile=p;
+     if(window.askCode){
+      // Go waits inside Login for the window's answer to the server's question.
+      window.askCode=false;
+      const a=await new Promise(resolve=>{window.answered=resolve;
+       window.emit('blu:prompt',{ID:41,Host:p.Target.User+'@'+p.Target.Host+':'+p.Target.Port,Name:'',Instruction:'Two-factor login',Questions:[{Text:'Verification code: ',Echo:false}]});});
+      window.answered=null;
+      if(!a.ok)throw 'ยกเลิกการยืนยันตัวตนแล้ว';
+      if(a.answers[0]!=='123456')throw 'เข้าสู่ระบบ SSH ไม่สำเร็จ';
+     }
      // Wails rejects with the Go error text, as a plain string.
      if(window.lockedKey&&!password){
       if(!passphrase)throw 'กุญแจนี้เข้ารหัสอยู่ กรุณาใส่รหัสผ่านของกุญแจ';
@@ -1016,8 +1029,50 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#confirmed');
   await page.select('#method','password');
   await page.type('#password','sample-password');
+  // The server asks for a one-time code over the running login; declining
+  // ends that login, answering lets it finish.
+  await page.evaluate(()=>{window.askCode=true;});
   await page.click('#next');
+  await page.waitForSelector('#promptDialog[open]');
+  assert.equal(await page.$eval('#dialog',n=>n.open),true);
+  assert.equal(await page.$eval('#promptHost',n=>n.textContent),'user@shell.test:22');
+  assert.equal(await page.$eval('#promptText',n=>n.textContent),'Two-factor login');
+  assert.equal(await page.$eval('#promptOk',n=>n.disabled),false);
+  assert.equal(await page.$eval('#next',n=>n.disabled),true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.getElementById('error').textContent==='ยกเลิกการยืนยันตัวตนแล้ว');
+  assert.deepEqual(await page.evaluate(()=>window.answers.at(-1)),[41,[],false]);
+  assert.equal(await page.$eval('#dialog',n=>n.open),true);
+  assert.equal(await page.$eval('#password',n=>n.value),'');
+  await page.type('#password','sample-password');
+  await page.evaluate(()=>{window.askCode=true;});
+  await page.click('#next');
+  await page.waitForSelector('#promptDialog[open]');
+  assert.equal(await page.$eval('#promptFields input',n=>n.type),'password');
+  assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('#promptFields input')),true);
+  await page.keyboard.type('123456');
+  await page.keyboard.press('Enter');
   await page.waitForSelector('.xterm',{visible:true});
+  assert.deepEqual(await page.evaluate(()=>window.answers.at(-1)),[41,['123456'],true]);
+  assert.equal(await page.$eval('#promptDialog',n=>n.open),false);
+  assert.equal(await page.$('#promptFields input'),null);
+  // Rounds queue; one that no longer waits is dropped; a message without
+  // questions is only shown; an echoed question is shown as typed.
+  await page.evaluate(()=>{
+    emit('blu:prompt',{ID:50,Host:'h',Name:'Duo',Instruction:'',Questions:[{Text:'Passcode or option (1-3): ',Echo:true},{Text:'PIN: ',Echo:false}]});
+    emit('blu:prompt',{ID:51,Host:'h',Name:'',Instruction:'',Questions:[{Text:'Code: ',Echo:false}]});
+  });
+  assert.deepEqual(await page.$$eval('#promptFields input',l=>l.map(i=>i.type)),['text','password']);
+  assert.match(await page.$eval('#promptFields',n=>n.textContent),/Passcode or option \(1-3\):PIN:/);
+  await page.evaluate(()=>emit('blu:prompt-end',50));
+  assert.equal(await page.$eval('#promptFields',n=>n.textContent),'Code:');
+  assert.equal(await page.$eval('#promptText',n=>n.hidden),true);
+  await page.evaluate(()=>emit('blu:prompt-end',51));
+  assert.equal(await page.$eval('#promptDialog',n=>n.open),false);
+  await page.evaluate(()=>emit('blu:prompt',{ID:0,Host:'user@shell.test:22',Name:'',Instruction:'Pushed a login request to your phone',Questions:null}));
+  assert.equal(await page.$eval('#notice',n=>n.textContent),'user@shell.test:22 · Pushed a login request to your phone');
+  assert.equal(await page.$eval('#promptDialog',n=>n.open),false);
+  assert.equal(await page.evaluate(()=>window.answers.length),2);
   assert.equal(await page.$eval('#password',n=>n.value),'');
   assert.equal(await page.$eval('#overview',n=>n.hidden),true);
   assert.equal(await page.evaluate(()=>running),false);
@@ -1029,6 +1084,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, import, jump host, known_hosts, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, one-time code prompt, import, jump host, known_hosts, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

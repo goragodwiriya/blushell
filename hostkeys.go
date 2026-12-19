@@ -73,7 +73,7 @@ func (d *Desktop) InspectVia(p Profile, password, passphrase string) (HostKey, e
 	return key, err
 }
 
-func inspect(ctx context.Context, p Profile, auth credential) (HostKey, error) {
+func inspect(ctx context.Context, p Profile, auth *credential) (HostKey, error) {
 	if !p.Target.valid() || p.Jump.set() && !p.Jump.Target.valid() {
 		return HostKey{}, errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
 	}
@@ -102,7 +102,7 @@ func inspect(ctx context.Context, p Profile, auth credential) (HostKey, error) {
 }
 
 // hostKey stops the handshake at the server's key, before logging in.
-func hostKey(ctx context.Context, p Profile, auth credential, algorithms []string) (ssh.PublicKey, error) {
+func hostKey(ctx context.Context, p Profile, auth *credential, algorithms []string) (ssh.PublicKey, error) {
 	conn, err := dial(ctx, p, auth)
 	if err != nil {
 		return nil, err

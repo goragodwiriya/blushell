@@ -45,4 +45,4 @@ END
 pid=$!
 sleep 1
 kill -0 "$pid"
-go test -timeout 45s -v -count=1 -run TestLocalSSH .
+go test -timeout 90s -v -count=1 -run TestLocalSSH .

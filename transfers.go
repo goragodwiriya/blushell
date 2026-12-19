@@ -366,7 +366,7 @@ func (d *Desktop) queueDownload(dir string, names []string, localDir, exact stri
 func (d *Desktop) enqueue(b *transferBatch) error {
 	d.mu.Lock()
 	b.epoch = d.epoch
-	online := d.auth != nil
+	online := d.access != nil
 	d.mu.Unlock()
 	if !online {
 		return offline
@@ -483,9 +483,9 @@ func (q *transferQueue) closeLink() {
 func (d *Desktop) transferClient(epoch uint64) (*sftp.Client, error) {
 	q := &d.transfers
 	d.mu.Lock()
-	profile, auth, current := d.profile, d.auth, d.epoch
+	reach, current := d.access, d.epoch
 	d.mu.Unlock()
-	if auth == nil || current != epoch {
+	if reach == nil || current != epoch {
 		return nil, errCanceled
 	}
 	if q.client != nil && q.epoch == epoch {
@@ -497,7 +497,7 @@ func (d *Desktop) transferClient(epoch uint64) (*sftp.Client, error) {
 		}
 	}
 	q.closeLink()
-	link, _, err := handshake(profile, auth)
+	link, err := reach.open()
 	if err != nil {
 		return nil, err
 	}

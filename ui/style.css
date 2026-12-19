@@ -134,6 +134,9 @@ footer{justify-content:flex-end;margin-top:22px}
 .known{display:block;margin-top:6px;font-size:12px;line-height:1.45}
 .known.match{color:#08795e}
 .known.other{color:#b8323d;font-weight:600}
+#promptHost{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#2657c7;margin-top:4px}
+#promptText{white-space:pre-wrap;color:inherit;background:#f4f7fc;border-radius:8px;padding:9px 11px;margin-top:10px;max-height:30vh;overflow:auto}
+#promptFields input{font-size:16px;letter-spacing:.04em}
 #importDialog{width:min(620px,92vw)}
 #importList{max-height:min(420px,55vh);overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px}
 .importRow{display:flex!important;gap:10px;align-items:flex-start;margin:0!important;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}

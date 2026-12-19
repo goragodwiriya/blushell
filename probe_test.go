@@ -196,19 +196,44 @@ func TestLocalSSH(t *testing.T) {
 	testRemoteFiles(t, restarted)
 	testRemoteTransfers(t, restarted, p)
 	testRemoteEditor(t, restarted)
+	closed := func(proxy string) {
+		t.Helper()
+		for i := 0; ; i++ {
+			c, err := net.DialTimeout("tcp", proxy, time.Second)
+			if err != nil {
+				break
+			}
+			c.Close()
+			if i == 20 {
+				t.Fatal("reset kept the previous session's tunnel")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
 	proxy := testRemoteTunnels(t, restarted)
 	testRemoteLogs(t, restarted) // Ends with a reset, which must close the tunnel left open.
-	for i := 0; ; i++ {
-		c, err := net.DialTimeout("tcp", proxy, time.Second)
-		if err != nil {
-			break
-		}
-		c.Close()
-		if i == 20 {
-			t.Fatal("reset kept the previous session's tunnel")
-		}
-		time.Sleep(100 * time.Millisecond)
+	closed(proxy)
+	// A login that asked for a one-time code shares its connection: the
+	// same features run on views of it, against OpenSSH.
+	shared := &Desktop{}
+	defer shared.Disconnect()
+	if _, err := shared.Login(p, true, "", false, ""); err != nil {
+		t.Fatal("shared login", err)
 	}
+	shareLogin(t, shared)
+	testReports(t, shared)
+	testRemoteFiles(t, shared)
+	testRemoteTransfers(t, shared, p)
+	testRemoteEditor(t, shared)
+	proxy = testRemoteTunnels(t, shared)
+	testRemoteLogs(t, shared)
+	closed(proxy)
+	if _, err := shared.Login(p, true, "", true, ""); err != nil {
+		t.Fatal(err)
+	}
+	shareLogin(t, shared)
+	testRemotePTY(t, shared)
+	shared.Disconnect()
 	if snap, err := restarted.Login(p, true, "", true, ""); err != nil || !snap.TerminalOnly || restarted.live != nil {
 		t.Fatal("text login", err)
 	}
@@ -357,11 +382,11 @@ func TestPasswordDirect(t *testing.T) {
 	d := &Desktop{}
 	defer d.Disconnect()
 	v, err := d.Login(p, true, "ephemeral", true, "")
-	if err != nil || !v.TerminalOnly || d.auth == nil {
+	if err != nil || !v.TerminalOnly || d.access == nil {
 		t.Fatal(err)
 	}
 	d.Disconnect()
-	if d.auth != nil || d.shells.ready != nil {
+	if d.access != nil || d.shells.ready != nil {
 		t.Fatal("session retained")
 	}
 	if err := <-done; err != nil {
@@ -370,6 +395,20 @@ func TestPasswordDirect(t *testing.T) {
 }
 
 // The test server is its own jump host: it forwards to its own port.
+// shareLogin makes d's login the kind a one-time code makes: features
+// opened after it run on views of one connection.
+func shareLogin(t *testing.T, d *Desktop) {
+	t.Helper()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	a := d.access
+	c, _, err := handshake(a.profile, a.auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.shared = newMaster(a.profile, a.auth, c)
+}
+
 func testJumpHost(t *testing.T, d *Desktop, p Profile) {
 	jp := Profile{Target: p.Target, Jump: Hop{Target: p.Target, Fingerprint: p.Fingerprint, KeyType: p.KeyType}}
 	key := d.path

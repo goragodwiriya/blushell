@@ -20,6 +20,7 @@ func main() {
 		AssetServer: &assetserver.Options{Assets: assets},
 		OnStartup: func(ctx context.Context) {
 			app.ctx = ctx
+			app.prompts.attach(func(name string, data any) { runtime.EventsEmit(ctx, name, data) })
 			runtime.OnFileDrop(ctx, app.fileDrop)
 		},
 		// Drops reach Go as OS paths; the page never navigates to a dropped file.

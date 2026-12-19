@@ -27,7 +27,7 @@ func (d *Desktop) runReport(script string) ([]byte, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var result []byte
-	if d.auth == nil {
+	if d.access == nil {
 		return result, errors.New("กรุณาเชื่อมต่อก่อน")
 	}
 	var c *transport
@@ -35,7 +35,7 @@ func (d *Desktop) runReport(script string) ([]byte, error) {
 		c = d.live.conn
 	} else {
 		var err error
-		c, _, err = handshake(d.profile, d.auth)
+		c, err = d.access.open()
 		if err != nil {
 			return result, err
 		}

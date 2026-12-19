@@ -56,7 +56,7 @@ func (g *watchGroup) reserve(id int, target Target) (*serverWatch, context.Conte
 // passphrase unlocks that key file when it is encrypted.
 // Cancellation in the chooser returns false without disturbing the main login.
 func (d *Desktop) StartWatch(id int, p Profile, password, passphrase string) (bool, error) {
-	return d.startWatch(id, p, func() (credential, error) {
+	return d.startWatch(id, p, func() (*credential, error) {
 		if password != "" {
 			return passwordLogin(password), nil
 		}
@@ -75,7 +75,7 @@ func (d *Desktop) StartWatch(id int, p Profile, password, passphrase string) (bo
 	})
 }
 
-func (d *Desktop) startWatch(id int, p Profile, choose func() (credential, error)) (bool, error) {
+func (d *Desktop) startWatch(id int, p Profile, choose func() (*credential, error)) (bool, error) {
 	if !p.Target.valid() || p.Fingerprint == "" {
 		return false, errors.New("เลือกโปรไฟล์ที่ยืนยันลายนิ้วมือ SSH แล้ว")
 	}

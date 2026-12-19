@@ -64,9 +64,9 @@ func (f *fileSession) abort() {
 // dashboard, terminals and the transfer queue (transfers.go).
 func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
 	d.mu.Lock()
-	profile, auth, epoch := d.profile, d.auth, d.epoch
+	reach, epoch := d.access, d.epoch
 	d.mu.Unlock()
-	if auth == nil {
+	if reach == nil {
 		return offline
 	}
 	f := &d.files
@@ -77,7 +77,7 @@ func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
 		f.epoch = epoch
 	}
 	if f.client == nil {
-		conn, _, err := handshake(profile, auth)
+		conn, err := reach.open()
 		if err != nil {
 			return err
 		}

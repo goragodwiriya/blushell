@@ -199,7 +199,8 @@ function openForm(p,quick=false){
 }
 function lock(value){
   busy=value;
-  document.querySelectorAll('button').forEach(b=>b.disabled=value);
+  // The server's questions arrive while a login runs: their dialog stays usable.
+  document.querySelectorAll('button:not(#promptDialog button)').forEach(b=>b.disabled=value);
   updateArrows();
   $('next').textContent=value?'กำลังตรวจสอบ…':nextLabel();
 }
@@ -351,6 +352,7 @@ async function disconnect(){
 $('disconnect').onclick=()=>run(disconnect);
 $('welcomeAdd').onclick=()=>openForm();
 wireImport();
+wirePrompt();
 $('welcomeTools').onclick=()=>$('toolTab').click();
 $('welcomeHosting').onclick=()=>$('hostingTab').click();
 $('remove').onclick=()=>run(async()=>{

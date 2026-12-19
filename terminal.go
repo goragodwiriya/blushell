@@ -63,14 +63,14 @@ func (d *Desktop) OpenShell(cols, rows int, action, target string, elevate bool)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.auth == nil {
+	if d.access == nil {
 		return 0, offline
 	}
 	t := &d.shells
 	c := t.ready
 	t.ready = nil
 	if c == nil {
-		c, _, err = handshake(d.profile, d.auth)
+		c, err = d.access.open()
 		if err != nil {
 			return 0, err
 		}

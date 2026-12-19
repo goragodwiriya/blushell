@@ -18,7 +18,8 @@ type Desktop struct {
 	path      string
 	selected  Profile
 	profile   Profile
-	auth      credential
+	access    *access // How features reach the server; nil when disconnected.
+	prompts   prompts
 	shells    terminals
 	files     fileSession
 	live      *monitor
@@ -154,11 +155,22 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 	if err != nil {
 		return Snapshot{}, err
 	}
+	a := &access{profile: p, auth: auth}
+	if auth.asked.Load() {
+		// The answers, such as a one-time code, cannot be given again for
+		// each feature's connection: every feature shares this one.
+		a.shared = newMaster(p, auth, c)
+		if c, err = a.shared.open(); err != nil {
+			a.close()
+			return Snapshot{}, err
+		}
+	}
 	var v Snapshot
 	if !direct {
 		v, err = snapshot(c)
 		if err != nil {
 			c.Close()
+			a.close()
 			return Snapshot{}, errors.New("SSH เข้าสู่ระบบได้ แต่อ่านข้อมูล Linux ไม่สำเร็จ เลือกเปิด Terminal โดยตรงแล้วลองใหม่")
 		}
 	}
@@ -170,7 +182,7 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 		}
 	}
 	d.reset()
-	d.auth = auth
+	d.access = a
 	d.profile = p
 	if direct {
 		v.TerminalOnly = true
@@ -183,10 +195,11 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 }
 
 // credential builds a login from the dialog: the password, or the key file
-// selected or remembered for p, unlocked with passphrase. Caller holds d.mu.
-func (d *Desktop) credential(p Profile, password, passphrase string) (credential, error) {
+// selected or remembered for p, unlocked with passphrase. Questions of the
+// server's own, such as a one-time code, go to the window. Caller holds d.mu.
+func (d *Desktop) credential(p Profile, password, passphrase string) (*credential, error) {
 	if password != "" {
-		return passwordLogin(password), nil
+		return &credential{password: password, ask: d.prompts.ask}, nil
 	}
 	if d.selected != p || d.path == "" {
 		file, err := d.restoreKey(p)
@@ -201,10 +214,14 @@ func (d *Desktop) credential(p Profile, password, passphrase string) (credential
 	if err != nil {
 		return nil, err
 	}
-	return keyLogin(key), nil
+	return &credential{signer: key, ask: d.prompts.ask}, nil
 }
 
 func (d *Desktop) reset() {
+	d.prompts.decline()
+	if d.access != nil {
+		d.access.close()
+	}
 	d.epoch++
 	d.logs.drop()
 	d.StopWatches()
@@ -213,7 +230,7 @@ func (d *Desktop) reset() {
 	d.files.abort()
 	d.tunnels.abort()
 	d.transfers.abort()
-	d.auth = nil
+	d.access = nil
 	d.profile = Profile{}
 	d.path = ""
 	d.selected = Profile{}
@@ -223,14 +240,20 @@ func (d *Desktop) Refresh() (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.stop()
-	v, c, err := readServer(d.profile, d.auth)
-	if err == nil {
-		c.Close()
+	if d.access == nil {
+		return Snapshot{}, errors.New("กรุณาเชื่อมต่อก่อน")
 	}
-	return v, err
+	c, err := d.access.open()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer c.Close()
+	return snapshot(c)
 }
 
 func (d *Desktop) Disconnect() {
+	// A login waiting for the user's answers holds the lock: decline first.
+	d.prompts.decline()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.reset()

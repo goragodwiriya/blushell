@@ -422,21 +422,21 @@ func parseFileLog(result LogResult, body []byte, q LogQuery, start, size int64, 
 // logConn reuses the log transport of the current login, or opens one.
 func (d *Desktop) logConn() (*transport, error) {
 	d.mu.Lock()
-	profile, auth, epoch := d.profile, d.auth, d.epoch
+	reach, epoch := d.access, d.epoch
 	d.mu.Unlock()
-	if auth == nil {
+	if reach == nil {
 		return nil, offline
 	}
 	if c := d.logs.conn.Load(); c != nil {
 		return c, nil
 	}
-	c, _, err := handshake(profile, auth)
+	c, err := reach.open()
 	if err != nil {
 		return nil, err
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.epoch != epoch || d.auth == nil {
+	if d.epoch != epoch || d.access == nil {
 		c.Close()
 		return nil, offline
 	}

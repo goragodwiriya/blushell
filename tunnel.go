@@ -122,16 +122,16 @@ func (s *tunnelSession) sync(epoch uint64) {
 
 func (d *Desktop) tunnelLink(s *tunnelSession) (*transport, error) {
 	d.mu.Lock()
-	profile, auth, epoch := d.profile, d.auth, d.epoch
+	reach, epoch := d.access, d.epoch
 	d.mu.Unlock()
-	if auth == nil {
+	if reach == nil {
 		return nil, offline
 	}
 	s.sync(epoch)
 	if s.link != nil {
 		return s.link, nil
 	}
-	link, _, err := handshake(profile, auth)
+	link, err := reach.open()
 	if err != nil {
 		return nil, err
 	}

@@ -13,7 +13,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+	"unicode"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -75,35 +77,122 @@ func (t Target) valid() bool {
 
 type transport struct {
 	*ssh.Client
-	netConn net.Conn
+	netConn deadlines
 }
 
-// credential is how one login authenticates. A password also answers
-// keyboard-interactive prompts that ask only for the password, as PAM-only
-// servers (PasswordAuthentication no) do and as PuTTY does.
-type credential []ssh.AuthMethod
+// deadlines is what features use of a transport's connection: deadlines
+// as watchdogs. A connection that missed one is dropped.
+type deadlines interface {
+	SetDeadline(time.Time) error
+	SetReadDeadline(time.Time) error
+	SetWriteDeadline(time.Time) error
+}
 
-func passwordLogin(password string) credential {
-	return credential{ssh.Password(password), ssh.KeyboardInteractive(func(_, _ string, questions []string, echos []bool) ([]string, error) {
+// credential is how one login authenticates: a password or a key, and
+// whom to ask when the server has questions of its own, such as a
+// one-time code. Each connection gets fresh auth methods from it.
+type credential struct {
+	password string
+	signer   ssh.Signer
+	// ask shows the server's questions to the user and waits for the
+	// answers. Nil refuses any question other than the password.
+	ask func(Prompt) ([]string, error)
+	// asked is set once the user answered: the login cannot be replayed.
+	asked atomic.Bool
+}
+
+func passwordLogin(password string) *credential { return &credential{password: password} }
+func keyLogin(signer ssh.Signer) *credential    { return &credential{signer: signer} }
+
+// methods are the auth methods of one connection to t. The password also
+// answers the first password question of keyboard-interactive, as PAM-only
+// servers (PasswordAuthentication no) expect and as PuTTY does. A second
+// one means it was wrong, so it goes to the user instead of being sent again.
+func (c *credential) methods(t Target) []ssh.AuthMethod {
+	var out []ssh.AuthMethod
+	if c.signer != nil {
+		out = append(out, ssh.PublicKeys(c.signer))
+	}
+	if c.password != "" {
+		out = append(out, ssh.Password(c.password))
+	}
+	if c.password == "" && c.ask == nil {
+		return out
+	}
+	used := false
+	interactive := ssh.KeyboardInteractiveChallenge(func(name, instruction string, questions []string, echos []bool) ([]string, error) {
 		answers := make([]string, len(questions))
+		var open []int
+		filled := false
 		for i, q := range questions {
-			if echos[i] || !strings.Contains(strings.ToLower(q), "password") {
-				return nil, errors.New("server asks for more than the password")
+			if c.password != "" && !used && passwordQuestion(q, echos[i]) {
+				answers[i], filled = c.password, true
+				continue
 			}
-			answers[i] = password
+			open = append(open, i)
+		}
+		used = used || filled
+		if len(open) == 0 && (len(questions) > 0 || c.ask == nil) {
+			return answers, nil
+		}
+		if c.ask == nil {
+			return nil, errors.New("server asks for more than the password")
+		}
+		prompt := Prompt{Host: t.address(), Name: name, Instruction: instruction}
+		for _, i := range open {
+			prompt.Questions = append(prompt.Questions, Question{questions[i], echos[i]})
+		}
+		got, err := c.ask(prompt)
+		if err != nil {
+			return nil, err
+		}
+		if len(open) > 0 {
+			c.asked.Store(true)
+		}
+		for k, i := range open {
+			answers[i] = got[k]
 		}
 		return answers, nil
-	})}
+	})
+	if c.ask == nil {
+		return append(out, interactive)
+	}
+	// Like OpenSSH's NumberOfPasswordPrompts: a mistyped code can be entered again.
+	return append(out, ssh.RetryableAuthMethod(interactive, 3))
 }
 
-func keyLogin(signer ssh.Signer) credential { return credential{ssh.PublicKeys(signer)} }
+// passwordQuestion tells a prompt for the account password from one for a
+// one-time password, a token or a new password, which the user answers.
+func passwordQuestion(q string, echo bool) bool {
+	if echo {
+		return false
+	}
+	words := strings.FieldsFunc(strings.ToLower(q), func(r rune) bool {
+		// Thai vowels and tone marks are marks, part of the word.
+		return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r)
+	})
+	found := false
+	for _, w := range words {
+		switch w {
+		case "password", "passwd", "รหัสผ่าน":
+			found = true
+		case "otp", "oath", "totp", "hotp", "token", "code", "new", "verification", "one", "time":
+			return false
+		}
+	}
+	return found
+}
+
+func (t Target) address() string {
+	return t.User + "@" + net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
+}
 
 // Discovery always stops at the server key, before user authentication.
-func handshake(p Profile, auth credential) (*transport, string, error) {
+func handshake(p Profile, auth *credential) (*transport, string, error) {
 	return handshakeContext(context.Background(), p, auth)
 }
 
-func handshakeContext(ctx context.Context, p Profile, auth credential) (*transport, string, error) {
+func handshakeContext(ctx context.Context, p Profile, auth *credential) (*transport, string, error) {
 	t := p.Target
 	if !t.valid() || p.Jump.set() && !p.Jump.Target.valid() {
 		return nil, "", errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
@@ -125,13 +214,15 @@ func handshakeContext(ctx context.Context, p Profile, auth credential) (*transpo
 		return nil
 	}}
 	if auth != nil {
-		config.Auth = auth
+		config.Auth = auth.methods(t)
 	}
 	c, ch, requests, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
 		conn.Close()
-		if errors.Is(err, locked) {
-			return nil, "", locked
+		for _, known := range []error{locked, errDeclined, errUnanswered} {
+			if errors.Is(err, known) {
+				return nil, "", known
+			}
 		}
 		if seen == "" && p.KeyType != "" && strings.Contains(err.Error(), "no common algorithm for host key") {
 			return nil, "", fmt.Errorf("เครื่องนี้ไม่มี Host Key ชนิด %s ที่ยืนยันไว้แล้ว อาจเปลี่ยนเครื่องหรือถูกดักกลางทาง โปรดตรวจสอบกับผู้ดูแล", p.KeyType)
@@ -169,7 +260,7 @@ func keyAlgorithms(keyType string) []string {
 // dial opens the byte stream to p's server: a TCP connection, or a channel
 // forwarded by its jump host, which is logged in to with auth and checked
 // against its own pin first.
-func dial(ctx context.Context, p Profile, auth credential) (net.Conn, error) {
+func dial(ctx context.Context, p Profile, auth *credential) (net.Conn, error) {
 	addr := net.JoinHostPort(p.Target.Host, strconv.Itoa(p.Target.Port))
 	if !p.Jump.set() {
 		dialer := net.Dialer{Timeout: 6 * time.Second}
@@ -185,7 +276,7 @@ func dial(ctx context.Context, p Profile, auth credential) (net.Conn, error) {
 	}
 	jump, _, err := handshakeContext(ctx, p.Jump.profile(), auth)
 	if err != nil {
-		if errors.Is(err, locked) || errors.Is(err, wrongPassphrase) {
+		if errors.Is(err, locked) || errors.Is(err, wrongPassphrase) || errors.Is(err, errDeclined) {
 			return nil, err
 		}
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -201,18 +292,15 @@ func dial(ctx context.Context, p Profile, auth credential) (net.Conn, error) {
 }
 
 // jumpConn is a connection forwarded by a jump host. SSH channels have no
-// deadlines, so a passed deadline closes the connection instead. Callers use
-// deadlines only as watchdogs and drop a connection that missed one, which a
-// real timeout would break anyway: an SSH stream cannot resume mid-packet.
+// deadlines, so a passed deadline closes the connection instead (watchdog).
 type jumpConn struct {
 	net.Conn
-	jump        *transport
-	mu          sync.Mutex
-	read, write *time.Timer
+	jump  *transport
+	watch watchdog
 }
 
 func (c *jumpConn) Close() error {
-	c.SetDeadline(time.Time{})
+	c.watch.stop()
 	err := c.Conn.Close()
 	if c.jump != nil {
 		c.jump.Close()
@@ -223,17 +311,43 @@ func (c *jumpConn) SetDeadline(t time.Time) error {
 	c.SetReadDeadline(t)
 	return c.SetWriteDeadline(t)
 }
-func (c *jumpConn) SetReadDeadline(t time.Time) error  { c.arm(&c.read, t); return nil }
-func (c *jumpConn) SetWriteDeadline(t time.Time) error { c.arm(&c.write, t); return nil }
-func (c *jumpConn) arm(timer **time.Timer, t time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *jumpConn) SetReadDeadline(t time.Time) error {
+	c.watch.set(&c.watch.read, t, func() { c.Close() })
+	return nil
+}
+func (c *jumpConn) SetWriteDeadline(t time.Time) error {
+	c.watch.set(&c.watch.write, t, func() { c.Close() })
+	return nil
+}
+
+// watchdog turns deadlines into timers that end a connection whose reads
+// and writes cannot time out on their own. Callers use deadlines only as
+// watchdogs and drop a connection that missed one, which a real timeout
+// would break anyway: an SSH stream cannot resume mid-packet.
+type watchdog struct {
+	mu          sync.Mutex
+	read, write *time.Timer
+}
+
+func (w *watchdog) set(timer **time.Timer, t time.Time, expire func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if *timer != nil {
 		(*timer).Stop()
 		*timer = nil
 	}
 	if !t.IsZero() {
-		*timer = time.AfterFunc(time.Until(t), func() { c.Close() })
+		*timer = time.AfterFunc(time.Until(t), expire)
+	}
+}
+func (w *watchdog) stop() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, timer := range []**time.Timer{&w.read, &w.write} {
+		if *timer != nil {
+			(*timer).Stop()
+			*timer = nil
+		}
 	}
 }
 
@@ -274,22 +388,6 @@ func (t *transport) keepAlive(every, wait time.Duration) {
 	}
 }
 
-func readServer(p Profile, auth credential) (Snapshot, *transport, error) {
-	var empty Snapshot
-	if auth == nil || p.Fingerprint == "" {
-		return empty, nil, errors.New("กรุณาเชื่อมต่อก่อน")
-	}
-	c, _, err := handshake(p, auth)
-	if err != nil {
-		return empty, nil, err
-	}
-	v, err := snapshot(c)
-	if err != nil {
-		c.Close()
-		return empty, nil, err
-	}
-	return v, c, nil
-}
 func snapshot(c *transport) (Snapshot, error) {
 	data, err := runScript(c, script, 512*1024)
 	if err != nil {
