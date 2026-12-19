@@ -112,9 +112,10 @@ func readEditFile(c *sftp.Client, name string) (editFile, error) {
 	return out, checkEditText(out.text)
 }
 
-func (d *Desktop) OpenEditor(name string) (EditDocument, error) {
+// OpenEditor reads name for editing, as root with sudo.
+func (d *Desktop) OpenEditor(name string, sudo bool) (EditDocument, error) {
 	var doc EditDocument
-	err := d.withFiles(func(c *sftp.Client) error {
+	err := d.withFiles(sudo, func(c *sftp.Client) error {
 		f, err := readEditFile(c, name)
 		if err == nil {
 			doc = d.document(name, f)
@@ -178,12 +179,14 @@ func stageText(c *sftp.Client, name string, next editFile) (err error) {
 	return nil
 }
 
-func (d *Desktop) SaveEditor(name, revision, text string) (EditDocument, error) {
+// SaveEditor replaces name with text if it still has revision. With sudo
+// the root session writes it; the owner, group and mode stay the file's.
+func (d *Desktop) SaveEditor(name, revision, text string, sudo bool) (EditDocument, error) {
 	var doc EditDocument
 	if err := checkEditText(text); err != nil {
 		return doc, err
 	}
-	err := d.withFiles(func(c *sftp.Client) error {
+	err := d.withFiles(sudo, func(c *sftp.Client) error {
 		if _, ok := c.HasExtension("posix-rename@openssh.com"); !ok {
 			return errors.New("SFTP เครื่องนี้ไม่รองรับ posix-rename จึงบันทึกไม่ได้")
 		}

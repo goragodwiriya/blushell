@@ -104,3 +104,6 @@ header{position:sticky;top:0;z-index:5}
 .stepBack{margin-right:auto;color:#2055ac}
 .wideTerminal #navHistory span{display:none}
 @media(max-width:1050px){header{gap:8px}#navHistory button{padding:4px 7px}}
+.sudoSwitch{display:flex;align-items:center;gap:6px;font-size:13px;margin-left:auto;padding:5px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;flex:none}
+#filePage.asRoot .sudoSwitch{border-color:#e0a03a;background:#fff4e0;color:#8a4b00;font-weight:600}
+#filePage.asRoot #location{border-color:#e0a03a;box-shadow:inset 3px 0 0 #e0a03a}

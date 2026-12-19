@@ -33,6 +33,10 @@ function editMode(path){
     yml:'yaml',yaml:'yaml',bash:'shell',sh:'shell',cnf:'properties'};
   return Object.hasOwn(modes,ext)?modes[ext]:null;
 }
+function editHost(){
+  $('editHost').textContent=address(current.Target)+' · SFTP'+(editing.sudo?' · sudo (root)':'');
+  $('editHost').classList.toggle('asRoot',editing.sudo);
+}
 function editNotice(message,error=false){
   $('editNotice').textContent=message;
   $('editNotice').classList.toggle('error',error);
@@ -99,7 +103,7 @@ async function openEditor(path,back=null){
   await run(async()=>{
     let doc;
     try{
-      doc=await api.OpenEditor(path);
+      doc=await withRoot(path,sudo=>api.OpenEditor(path,sudo));
       splitDocument(doc.Text);
     }catch(err){
       if(!back)throw err;
@@ -108,9 +112,9 @@ async function openEditor(path,back=null){
     }
     const cm=CodeMirror($('editSource'),{lineNumbers:true,lineWrapping:true,mode:editMode(path),tabSize:4,
       indentUnit:4,undoDepth:100,screenReaderLabel:'แก้ไขไฟล์ '+path,extraKeys:{'Ctrl-F':focusEditSearch}});
-    editing={cm,back,check:configCheck(path),saved:false};
+    editing={cm,back,check:configCheck(path),saved:false,sudo:asRoot()};
     $('editPath').textContent=$('editPath').title=doc.Path;
-    $('editHost').textContent=address(current.Target)+' · SFTP';
+    editHost();
     $('editCheck').textContent=editing.check?.[0]||'';
     $('editCheck').title='ตรวจค่าที่บริการอ่านจากดิสก์ หลังบันทึก';
     setDocument(doc);
@@ -224,7 +228,15 @@ function saveEdit(){
   editorTask(async()=>{
     const {doc,reviewText,cm}=editing,pos=cm.getCursor();
     editNotice('กำลังตรวจไฟล์บนเซิร์ฟเวอร์และบันทึก…');
-    const saved=await api.SaveEditor(doc.Path,doc.Revision,reviewText);
+    let saved;
+    try{saved=await api.SaveEditor(doc.Path,doc.Revision,reviewText,editing.sudo);}
+    catch(err){
+      // Like "Retry as sudo": the same revision, written by the root session.
+      if(editing.sudo||String(err?.message||err)!==needRoot)throw err;
+      if(!await ask('บันทึกด้วย sudo',doc.Path+' · บัญชี SSH นี้ไม่มีสิทธิ์เขียนไฟล์นี้ บันทึกด้วยสิทธิ์ root ได้ เจ้าของ กลุ่ม และสิทธิ์ของไฟล์คงเดิม','บันทึกด้วย sudo'))throw err;
+      saved=await api.SaveEditor(doc.Path,doc.Revision,reviewText,true);
+      editing.sudo=true;setRoot(true);editHost();
+    }
     editing.saved=true;
     setDocument(saved);
     resumeEdit();
@@ -275,7 +287,7 @@ function wireEditor(){
   $('editReload').onclick=async()=>{
     if(editing.dirty&&!await ask('อ่านไฟล์ใหม่','ยืนยันการทิ้งร่างปัจจุบันและอ่านไฟล์จากเซิร์ฟเวอร์อีกครั้ง','อ่านใหม่'))return;
     editorTask(async()=>{
-      setDocument(await api.OpenEditor(editing.doc.Path));
+      setDocument(await api.OpenEditor(editing.doc.Path,editing.sudo));
       editing.cm.focus();
       editNotice('อ่านไฟล์จากเซิร์ฟเวอร์แล้ว');
     });

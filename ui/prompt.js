@@ -14,6 +14,10 @@ function showPrompt(p){
   }
   if(promptOpen){promptQueue.push(p);return;}
   promptOpen=p;
+  $('promptTitle').textContent=p.Sudo?'รหัสผ่าน sudo':'เซิร์ฟเวอร์ขอยืนยันตัวตนเพิ่ม';
+  $('promptNote').textContent=p.Sudo
+    ?'ใช้เปิดไฟล์ด้วยสิทธิ์ root ผ่าน sudo และไม่บันทึก · ถามใหม่เมื่อปิด sudo หรือตัดการเชื่อมต่อ'
+    :'คำตอบใช้กับการเข้าสู่ระบบครั้งนี้เท่านั้นและไม่บันทึก · เมื่อเข้าสู่ระบบแล้ว ส่วนอื่นของโปรแกรมใช้การเชื่อมต่อนี้ร่วมกันโดยไม่ถามซ้ำ';
   $('promptHost').textContent=p.Host;
   $('promptText').textContent=text;
   $('promptText').hidden=!text;

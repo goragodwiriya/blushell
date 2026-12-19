@@ -103,7 +103,7 @@ function afterTransfers(before){
   if(!ended.length||activePage!=='filePage'||busy||!folderPath)return;
   if(!ended.some(b=>folderPath===b.To||folderPath.startsWith(b.To.replace(/\/$/,'')+'/')))return;
   const pane=document.querySelector('.fileTable'),top=pane.scrollTop;
-  api.Files(folderPath).then(folder=>{
+  api.Files(folderPath,asRoot()).then(folder=>{
     if(activePage!=='filePage'||folder.Path!==folderPath)return;
     renderFolder(folder);pane.scrollTop=top;
   }).catch(()=>{});

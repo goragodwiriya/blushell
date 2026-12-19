@@ -44,6 +44,7 @@ function clearWorkspace(){
   resetDatabase();
   resetTunnels();
   resetTransfers();
+  setRoot(false);
   folderPath='';clearPicks();$('fileRows').replaceChildren();$('location').value='';$('fileStatus').textContent='';
   $('preview').textContent='';
   document.body.classList.remove('wideTerminal');
@@ -210,13 +211,49 @@ function wireWorkspace(){
   $('location').onkeydown=e=>{if(e.key==='Enter')openFiles($('location').value);};
   $('goDir').onclick=()=>openFiles($('location').value);
   $('mkdir').onclick=()=>changeFile('mkdir','','สร้างโฟลเดอร์','ชื่อโฟลเดอร์');
+  $('fileSudo').onchange=()=>{
+    const on=$('fileSudo').checked;
+    if(busy){$('fileSudo').checked=!on;return;}
+    run(async()=>{
+      let folder;
+      try{folder=await api.Files(folderPath,on);}
+      catch(err){
+        // Turning sudo off always works: a folder only root reads gives way to home.
+        if(on){$('fileSudo').checked=false;throw err;}
+        setRoot(false);
+        folder=await api.Files('',false);
+      }
+      setRoot(on);
+      renderFolder(folder);
+    });
+  };
+}
+// sudo mode: files and the editor use a root SFTP session that Go starts
+// through sudo. Go turns permission denied into needRoot.
+const needRoot='บัญชี SSH นี้ไม่มีสิทธิ์ทำรายการนี้ · ใช้ sudo เพื่อทำด้วยสิทธิ์ root';
+function asRoot(){return $('fileSudo').checked;}
+function setRoot(on){
+  $('fileSudo').checked=on;
+  $('filePage').classList.toggle('asRoot',on);
+}
+// withRoot runs call(sudo); when the account lacks permission it offers to
+// run it again as root, which turns sudo mode on for the file pages.
+async function withRoot(what,call){
+  try{return await call(asRoot());}
+  catch(err){
+    if(asRoot()||String(err?.message||err)!==needRoot)throw err;
+    if(!await ask('ใช้สิทธิ์ root',what+' · บัญชี SSH นี้ไม่มีสิทธิ์ ทำต่อด้วย sudo ได้ หน้าไฟล์และตัวแก้ไขจะใช้สิทธิ์ root จนกว่าจะปิด sudo','ใช้ sudo'))throw err;
+    const result=await call(true);
+    setRoot(true);
+    return result;
+  }
 }
 function joinFile(name){return (folderPath==='/'?'':folderPath)+'/'+name;}
 function openFiles(dir){
   if(!needServer())return;
   run(async()=>{
     let folder;
-    try{folder=await api.Files(dir);}
+    try{folder=await withRoot(dir||'Home',sudo=>api.Files(dir,sudo));}
     catch(err){$('location').value=folderPath;throw err;}
     if(activePage==='filePage'&&folder.Path!==folderPath)saveView();
     page('filePage');
@@ -224,7 +261,7 @@ function openFiles(dir){
   });
 }
 async function listFiles(dir){
-  renderFolder(await api.Files(dir));
+  renderFolder(await api.Files(dir,asRoot()));
 }
 // Large folders render in pages of 1,000 rows so the window stays responsive.
 function renderFolder(folder,shown=1000){
@@ -259,7 +296,7 @@ function renderFolder(folder,shown=1000){
 }
 function showText(file,back=null){
   run(async()=>{
-    const text=await api.ReadText(file);
+    const text=await withRoot(file,sudo=>api.ReadText(file,sudo));
     modal(file,'ตัวอย่างไฟล์ข้อความ UTF-8',null,null,back);
     $('preview').textContent=text||'(ไฟล์ว่าง)';
   });
@@ -281,7 +318,8 @@ async function changeFile(op,file,title,label,initial='',back=null){
   if(!value)return;
   if(op==='mkdir'&&(!/^[^/\r\n]+$/.test(value)||['.','..'].includes(value))){notify('กรุณาระบุชื่อโฟลเดอร์เดียว');return;}
   run(async()=>{
-    await api.FileAction(op,op==='mkdir'?joinFile(value):file,label?value:'');
+    const target=op==='mkdir'?joinFile(value):file;
+    await withRoot(target,sudo=>api.FileAction(op,target,label?value:'',sudo));
     await listFiles(folderPath);
   });
 }

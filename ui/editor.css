@@ -39,3 +39,4 @@
 #editorDialog .CodeMirror textarea{font:inherit}
 #editDiff:focus-visible{outline:2px solid #a8c3fa;outline-offset:-2px}
 #editPath{unicode-bidi:isolate}
+.editHeading small.asRoot{color:#8a4b00;font-weight:600}

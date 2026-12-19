@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.20.0
+# BluPanel Desktop 0.21.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -124,7 +124,20 @@ Transfers run one at a time, in order, over their own SFTP connection, separate 
 
 The editor accepts regular UTF-8 files up to 512 KiB without NULs, symlinks or special mode bits. It preserves the UTF-8 BOM and consistent LF or CRLF endings. The 256 KiB preview and vi remain separate options.
 
-Saving requires SFTP write access to the file and its parent directory, plus `posix-rename@openssh.com`. The app checks the staged content, owner, group and mode and rechecks the original before replacement. Other writers are not locked out. Avoid simultaneous edits and directories writable by untrusted users. Replacement changes the inode and does not preserve hard links, ACLs or extended attributes. An interrupted connection may leave a temporary `.blu-edit-*` folder on the server.
+Saving requires write access to the file and its parent directory, as the SSH account or as root through sudo (next section), plus `posix-rename@openssh.com`. The app checks the staged content, owner, group and mode and rechecks the original before replacement. Other writers are not locked out. Avoid simultaneous edits and directories writable by untrusted users. Replacement changes the inode and does not preserve hard links, ACLs or extended attributes. An interrupted connection may leave a temporary `.blu-edit-*` folder on the server.
+
+### Editing root's files with sudo
+
+Most configuration files under `/etc` belong to root: an ordinary SSH account can read them but not save them. The app therefore opens a second SFTP session as root on the same connection, by running the server's own `sftp-server` through `sudo`, like WinSCP's sudo mode.
+
+- Tick **sudo** in the file page toolbar to browse, edit, rename, change modes, create folders and delete as root. The path bar and the switch turn orange while sudo is on. **Home** still opens the SSH account's home.
+- You need not turn it on in advance. Opening a folder or file the account cannot read, or saving a file it cannot write, asks whether to continue with sudo. In the editor the draft and its review stay: the same text is saved as root, still checked against the version you opened.
+- When sudo needs a password, the **รหัสผ่าน sudo** (sudo password) dialog asks for it, as many times as sudo allows (usually three). The app sends it only when sudo asks, never stores it, and never substitutes the login password. Accounts with NOPASSWD are not asked.
+- Saving with sudo keeps the file's owner, group and mode: root's files stay root's.
+- The password is asked once per sudo session. Root access lasts until you untick sudo, switch servers or disconnect. Unticking ends the root SFTP session at once and, from a folder only root can read, returns home.
+- The server logs the sudo command in sudo's log, and sftp-server runs with `-l INFO`, so it logs each open, write, rename and removal to syslog (for example `/var/log/auth.log`).
+- Uploads and downloads in the transfer queue still use the SSH account's permissions.
+- It needs `sudo` and OpenSSH `sftp-server` in the standard Debian/Ubuntu, RHEL or Alpine locations, and the account must be allowed to run `sh` through sudo. Servers with `requiretty`, or sudo limited to specific commands, show the reason instead.
 
 ## Server health
 
@@ -266,6 +279,6 @@ sh tests/mariadb.sh
 node tests/ui.cjs
 ```
 
-The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. The test sshd allows TCP forwarding only to a test echo port, to check local, remote and SOCKS tunnels and the refusal of other destinations. When puttygen is installed it also converts the test key to `.ppk` and logs in with that file. It then runs every feature again on a shared connection, as for a server that asks for a one-time code. The code prompts themselves are tested against an in-process SSH server in `go test`, because sshd cannot use PAM without root. Keys in `testdata/keys` are test-only fixtures made with PuTTYgen 0.81 and ssh-keygen for `go test`. Customer tests use sqlite3 with a temporary fixture. `tests/mariadb.sh` starts a throwaway MariaDB as the current user on a private socket, leaves the system database server alone, and skips when mariadbd is not installed. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
+The SSH test needs an unprivileged account, Python 3, ssh-keygen and /usr/sbin/sshd. It uses an isolated signer and temporary keys with a loopback-only server. The test sshd allows TCP forwarding only to a test echo port, to check local, remote and SOCKS tunnels and the refusal of other destinations. When puttygen is installed it also converts the test key to `.ppk` and logs in with that file. It then runs every feature again on a shared connection, as for a server that asks for a one-time code. Sudo mode runs the real sftp-server through a script that behaves like sudo (password, wrong password, NOPASSWD and refusal), so the machine's own sudo is never called. The code prompts themselves are tested against an in-process SSH server in `go test`, because sshd cannot use PAM without root. Keys in `testdata/keys` are test-only fixtures made with PuTTYgen 0.81 and ssh-keygen for `go test`. Customer tests use sqlite3 with a temporary fixture. `tests/mariadb.sh` starts a throwaway MariaDB as the current user on a private socket, leaves the system database server alone, and skips when mariadbd is not installed. UI tests use Chrome and puppeteer-core with a mock bridge. Override CHROME and PUPPETEER_CORE as needed.
 
 Tests exercise PTY startup and resize, a disk usage command, temporary SFTP transfers and file operations, password login against a disposable SSH fixture and UI confirmation without modifying real users or services. The app bundles CodeMirror 5.65.20, jsdiff 8.0.4, xterm.js 6.0.0 and addon-fit 0.11.0 with licenses in `ui/vendor/`.

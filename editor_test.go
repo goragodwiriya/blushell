@@ -16,7 +16,7 @@ func TestEditorLimits(t *testing.T) {
 		t.Fatal("rejected limit")
 	}
 	d := &Desktop{}
-	if _, err := d.OpenEditor("/offline"); err == nil {
+	if _, err := d.OpenEditor("/offline", false); err == nil {
 		t.Fatal("opened offline")
 	}
 }
@@ -42,19 +42,19 @@ func testRemoteEditor(t *testing.T, d *Desktop) {
 	if err := os.Chmod(name, 0640); err != nil {
 		t.Fatal(err)
 	}
-	doc, err := d.OpenEditor(name)
+	doc, err := d.OpenEditor(name, false)
 	if err != nil || doc.Text != original || doc.Revision == "" {
 		t.Fatal("open", err)
 	}
-	if _, err = d.SaveEditor(name, "", "oops"); err == nil {
+	if _, err = d.SaveEditor(name, "", "oops", false); err == nil {
 		t.Fatal("missing revision")
 	}
-	if _, err = d.SaveEditor(name, doc.Revision, "bad\x00"); err == nil {
+	if _, err = d.SaveEditor(name, doc.Revision, "bad\x00", false); err == nil {
 		t.Fatal("binary save")
 	}
 	check(original)
 	write("external edit")
-	if _, err = d.SaveEditor(name, doc.Revision, "oops"); err == nil {
+	if _, err = d.SaveEditor(name, doc.Revision, "oops", false); err == nil {
 		t.Fatal("stale revision")
 	}
 	check("external edit")
@@ -62,20 +62,20 @@ func testRemoteEditor(t *testing.T, d *Desktop) {
 	if err = os.Chmod(name, 0400); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = d.SaveEditor(name, doc.Revision, "oops"); err == nil {
+	if _, err = d.SaveEditor(name, doc.Revision, "oops", false); err == nil {
 		t.Fatal("mode change")
 	}
-	readonly, err := d.OpenEditor(name)
+	readonly, err := d.OpenEditor(name, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = d.SaveEditor(name, readonly.Revision, "oops"); err == nil {
+	if _, err = d.SaveEditor(name, readonly.Revision, "oops", false); err == nil {
 		t.Fatal("read-only file")
 	}
 	if err = os.Chmod(name, 0640); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := d.SaveEditor(name, doc.Revision, "# ใหม่")
+	saved, err := d.SaveEditor(name, doc.Revision, "# ใหม่", false)
 	if err != nil || len(saved.Versions) != 1 || saved.Revision == doc.Revision {
 		t.Fatal("save", err)
 	}
@@ -93,13 +93,13 @@ func testRemoteEditor(t *testing.T, d *Desktop) {
 		t.Fatal("backup", err)
 	}
 	check("# ใหม่")
-	restored, err := d.SaveEditor(name, saved.Revision, old)
+	restored, err := d.SaveEditor(name, saved.Revision, old, false)
 	if err != nil || len(restored.Versions) != 2 {
 		t.Fatal("restore", err)
 	}
 	check(original)
 	for i := 0; i < backupLimit; i++ {
-		restored, err = d.SaveEditor(name, restored.Revision, strings.Repeat("x", i))
+		restored, err = d.SaveEditor(name, restored.Revision, strings.Repeat("x", i), false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,13 +114,13 @@ func testRemoteEditor(t *testing.T, d *Desktop) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{dir + "/link", dir, dir + "/../x"} {
-		if _, err = d.OpenEditor(bad); err == nil {
+		if _, err = d.OpenEditor(bad, false); err == nil {
 			t.Fatal("invalid file", bad)
 		}
 	}
 	for _, bad := range []string{"binary\x00", strings.Repeat("x", editLimit+1)} {
 		write(bad)
-		if _, err = d.OpenEditor(name); err == nil {
+		if _, err = d.OpenEditor(name, false); err == nil {
 			t.Fatal("invalid content")
 		}
 	}

@@ -182,7 +182,7 @@ func testRemoteTransfers(t *testing.T, d *Desktop, p Profile) {
 	d.queueUpload(remote, []string{filepath.Join(src, "index.html")}, false)
 	running := waitMoving(t, d)
 	started := time.Now()
-	if _, err := d.Files(remote); err != nil || time.Since(started) > 3*time.Second {
+	if _, err := d.Files(remote, false); err != nil || time.Since(started) > 3*time.Second {
 		t.Fatal("browsing blocked by a transfer", err)
 	}
 	list := d.Transfers()

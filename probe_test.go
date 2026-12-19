@@ -196,6 +196,7 @@ func TestLocalSSH(t *testing.T) {
 	testRemoteFiles(t, restarted)
 	testRemoteTransfers(t, restarted, p)
 	testRemoteEditor(t, restarted)
+	testRemoteSudo(t, restarted)
 	closed := func(proxy string) {
 		t.Helper()
 		for i := 0; ; i++ {
@@ -225,6 +226,7 @@ func TestLocalSSH(t *testing.T) {
 	testRemoteFiles(t, shared)
 	testRemoteTransfers(t, shared, p)
 	testRemoteEditor(t, shared)
+	testRemoteSudo(t, shared)
 	proxy = testRemoteTunnels(t, shared)
 	testRemoteLogs(t, shared)
 	closed(proxy)

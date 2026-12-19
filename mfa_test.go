@@ -54,6 +54,10 @@ type mfaServer struct {
 	mu      sync.Mutex
 	conns   []*ssh.ServerConn
 	forward chan struct{} // receives once the client asked for a remote forward
+	// connect lets the forward through once the client's listener exists:
+	// x/crypto registers it only after the server's reply, as a real
+	// connection to the remote port would always come later.
+	connect chan struct{}
 }
 
 func newMFAServer(t *testing.T, user ssh.PublicKey) *mfaServer {
@@ -62,7 +66,7 @@ func newMFAServer(t *testing.T, user ssh.PublicKey) *mfaServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &mfaServer{t: t, host: host, user: user, forward: make(chan struct{}, 1)}
+	s := &mfaServer{t: t, host: host, user: user, forward: make(chan struct{}, 1), connect: make(chan struct{})}
 	s.code.Store("123456")
 	otp := func(c ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
 		if s.user == nil {
@@ -142,7 +146,10 @@ func (s *mfaServer) serve(socket net.Conn, config *ssh.ServerConfig) {
 				}
 				ssh.Unmarshal(r.Payload, &m)
 				r.Reply(true, nil)
-				go s.forwardOnce(conn, m.Addr, m.Port)
+				go func() {
+					<-s.connect
+					s.forwardOnce(conn, m.Addr, m.Port)
+				}()
 				continue
 			}
 			r.Reply(r.Type == "keepalive@openssh.com" || r.Type == "cancel-tcpip-forward", nil)
@@ -348,6 +355,7 @@ func TestSharedLogin(t *testing.T) {
 		io.WriteString(c, "pong")
 		c.Close()
 	}()
+	close(s.connect)
 	select {
 	case <-s.forward:
 	case <-time.After(3 * time.Second):

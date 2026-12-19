@@ -15,6 +15,7 @@ type Prompt struct {
 	Name        string
 	Instruction string
 	Questions   []Question
+	Sudo        bool // sudo's password for root access, not the login
 }
 
 type Question struct {

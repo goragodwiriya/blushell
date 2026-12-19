@@ -26,6 +26,21 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
    window.addBatch=o=>window.batches.push({ID:window.batches.length+1,Upload:false,Label:'',From:'',To:'',Overwrite:false,State:'queued',Files:0,Finished:0,Skipped:0,Failed:0,
      Bytes:0,Done:0,Moved:0,Current:'',Errors:[],Started:0,Ended:0,...o});
    window.events={};window.answers=[];
+   // Go starts the root SFTP session on the first call with sudo, asking
+   // for sudo's password, and ends it on the first call without.
+   const needRoot='บัญชี SSH นี้ไม่มีสิทธิ์ทำรายการนี้ · ใช้ sudo เพื่อทำด้วยสิทธิ์ root';
+   window.sudoAsked=0;
+   window.rootSession=async sudo=>{
+    if(!sudo){window.rootOpen=false;return;}
+    if(window.rootOpen)return;
+    window.sudoAsked++;
+    const a=await new Promise(resolve=>{window.answered=resolve;
+     window.emit('blu:prompt',{ID:60+window.sudoAsked,Host:'user@shell.test:22',Name:'sudo',Instruction:'',Questions:[{Text:'รหัสผ่าน sudo ของ user',Echo:false}],Sudo:true});});
+    window.answered=null;
+    if(!a.ok)throw 'ยกเลิกการใช้ sudo แล้ว';
+    if(a.answers[0]!=='s3cret')throw 'รหัสผ่าน sudo ไม่ถูกต้อง';
+    window.rootOpen=true;
+   };
    window.emit=(name,data)=>(window.events[name]||[]).forEach(fn=>fn(data));
    window.runtime={ClipboardGetText:async()=>window.clipText,ClipboardSetText:async value=>window.clipText=value,
     EventsOn:(name,fn)=>(window.events[name]||=[]).push(fn)};
@@ -40,8 +55,13 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     Hosting:async group=>{window.inventoryReads=(window.inventoryReads||0)+1;return {Source:'NO_PANEL',Rows:[['app.example.org','nginx',null,'enabled',null,'Desktop']]};},
     Tools:async()=>{window.probes=(window.probes||0)+1;return {space:true,versions:true};},
     Preview:async(action,target,admin)=>(admin?'sudo -- ':'')+(action==='space'?'df -hT':action+' '+target),
-    OpenEditor:async path=>{if(path.includes('apache2.conf'))throw Error('missing');return window.remoteDoc||{Path:path,Text:'\uFEFFworker_connections 1024; # <b>test</b>\r\n',Revision:'r0',Mode:'-rw-r-----',Versions:[]};},
-    SaveEditor:async(path,revision,text)=>{
+    OpenEditor:async(path,sudo)=>{if(path.includes('apache2.conf'))throw Error('missing');await window.rootSession(sudo);
+      if(path.startsWith('/etc/ssl/private/')&&!sudo)throw needRoot;
+      window.editorSudo=sudo;return window.remoteDoc||{Path:path,Text:'\uFEFFworker_connections 1024; # <b>test</b>\r\n',Revision:'r0',Mode:'-rw-r-----',Versions:[]};},
+    SaveEditor:async(path,revision,text,sudo)=>{
+      await window.rootSession(sudo);
+      if(window.rootOnly&&!sudo)throw needRoot;
+      window.savedSudo=sudo;
       const prev=await window.go.main.Desktop.OpenEditor(path);
       if(window.conflict||revision!==prev.Revision)throw Error('conflict');
       window.saves=[...(window.saves||[]),text];
@@ -49,7 +69,12 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       return window.remoteDoc={...prev,Text:text,Revision:'r'+window.saves.length,Versions:[{ID:'prev',Saved:1,Bytes:20}]};
     },
     EditorVersion:async()=>window.backup,
-    Files:async dir=>{
+    Files:async(dir,sudo)=>{
+      await window.rootSession(sudo);
+      if(dir==='/root'){
+        if(!sudo)throw needRoot;
+        return {Path:'/root',Entries:[{Name:'.bashrc',Regular:true,Mode:'-rw-r--r--',Size:10,Modified:1}]};
+      }
       window.fileReads=(window.fileReads||0)+1;
       if(dir==='/missing')throw Error('missing directory');
       if(dir==='/big')return {Path:'/big',Total:30000,Entries:Array.from({length:2500},(_,i)=>({Name:'sess_'+i,Regular:true,Mode:'-rw-------',Size:1,Modified:1}))};
@@ -987,6 +1012,81 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#dismiss');
   assert.equal(await page.$eval('#location',el=>el.value),'/home/user/folder');
   assert.equal(await page.$eval('#editSource',el=>el.childElementCount),0);
+  assert.equal(await page.evaluate(()=>window.editorSudo),false);
+  // sudo: a folder only root reads offers to continue as root; sudo's
+  // password is asked in the prompt dialog, wrong first, then right.
+  assert.equal(await page.$eval('#fileSudo',n=>n.checked),false);
+  await page.evaluate(()=>document.getElementById('location').value='/root');
+  await page.click('#goDir');
+  await page.waitForSelector('#actionDialog[open]');
+  assert.equal(await page.$eval('#actionTitle',n=>n.textContent),'ใช้สิทธิ์ root');
+  await page.click('#apply');
+  await page.waitForSelector('#promptDialog[open]');
+  assert.equal(await page.$eval('#promptTitle',n=>n.textContent),'รหัสผ่าน sudo');
+  assert.match(await page.$eval('#promptNote',n=>n.textContent),/สิทธิ์ root ผ่าน sudo/);
+  assert.equal(await page.$eval('#promptFields input',n=>n.type),'password');
+  await page.keyboard.type('nope');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.getElementById('notice').textContent==='รหัสผ่าน sudo ไม่ถูกต้อง'&&!busy);
+  assert.equal(await page.$eval('#location',el=>el.value),'/home/user/folder');
+  assert.equal(await page.$eval('#fileSudo',n=>n.checked),false);
+  await page.evaluate(()=>document.getElementById('location').value='/root');
+  await page.click('#goDir');
+  await page.waitForSelector('#actionDialog[open]');
+  await page.click('#apply');
+  await page.waitForSelector('#promptDialog[open]');
+  await page.keyboard.type('s3cret');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/root'&&!busy);
+  assert.equal(await page.$eval('#fileSudo',n=>n.checked),true);
+  assert.equal(await page.$eval('#filePage',n=>n.classList.contains('asRoot')),true);
+  assert.match(await page.$eval('#fileRows',n=>n.textContent),/\.bashrc/);
+  // In sudo mode the editor reads and saves as root without asking again.
+  await page.click('#configs');
+  await page.click('#options button');
+  await page.waitForSelector('#editorDialog[open]');
+  assert.equal(await page.evaluate(()=>window.editorSudo),true);
+  assert.match(await page.$eval('#editHost',n=>n.textContent),/ · SFTP · sudo \(root\)$/);
+  await page.evaluate(()=>editing.cm.replaceRange('# root\n',{line:0,ch:0}));
+  await page.click('#editReview');
+  await page.click('#editSave');
+  await page.waitForFunction(()=>editing&&editing.saved&&!editing.waiting);
+  assert.equal(await page.evaluate(()=>[window.savedSudo,window.sudoAsked]).then(JSON.stringify),'[true,2]');
+  await page.click('#editBack');
+  await page.waitForSelector('#actionDialog[open]');
+  await page.click('#dismiss');
+  // Turning sudo off inside a folder only root reads goes home.
+  await page.click('#fileSudo');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/home/user'&&!busy);
+  assert.equal(await page.$eval('#filePage',n=>n.classList.contains('asRoot')),false);
+  // Saving a file the account cannot write offers to save it as root.
+  await page.evaluate(()=>{window.rootOnly=true;});
+  await page.click('#configs');
+  await page.click('#options button');
+  await page.waitForSelector('#editorDialog[open]');
+  assert.match(await page.$eval('#editHost',n=>n.textContent),/ · SFTP$/);
+  await page.evaluate(()=>editing.cm.replaceRange('# again\n',{line:0,ch:0}));
+  await page.click('#editReview');
+  await page.click('#editSave');
+  await page.waitForSelector('#actionDialog[open]');
+  assert.equal(await page.$eval('#actionTitle',n=>n.textContent),'บันทึกด้วย sudo');
+  await page.click('#apply');
+  await page.waitForSelector('#promptDialog[open]');
+  await page.keyboard.type('s3cret');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>editing&&!editing.waiting&&window.savedSudo===true&&window.sudoAsked===3);
+  assert.match(await page.$eval('#editHost',n=>n.textContent),/sudo \(root\)$/);
+  assert.equal(await page.$eval('#fileSudo',n=>n.checked),true);
+  assert.match(await page.$eval('#editNotice',n=>n.textContent),/^บันทึกแล้ว/);
+  await page.evaluate(()=>{window.rootOnly=false;});
+  await page.click('#editBack');
+  await page.waitForSelector('#actionDialog[open]');
+  await page.click('#dismiss');
+  await page.click('#fileSudo');
+  await page.waitForFunction(()=>!document.getElementById('fileSudo').checked&&!busy);
+  // Back to the folder before /root, so history is as it was.
+  await page.click('#navBack');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/home/user/folder'&&!busy);
 
   await page.click('#termTab');
   assert.deepEqual(await page.evaluate(()=>window.opened),['space','','','space']);
@@ -1084,6 +1184,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, one-time code prompt, import, jump host, known_hosts, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, one-time code prompt, sudo files and editor, import, jump host, known_hosts, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

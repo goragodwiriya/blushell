@@ -19,12 +19,16 @@ import (
 // The SFTP session has its own lock, so a long transfer never holds the
 // workspace lock that the dashboard, terminals and logs need.
 type fileSession struct {
-	mu      sync.Mutex
-	epoch   uint64
-	conn    *transport
-	client  *sftp.Client
-	backups []editBackup // editor versions of this login only
-	current atomic.Pointer[transport]
+	mu     sync.Mutex
+	epoch  uint64
+	conn   *transport
+	client *sftp.Client
+	// root is SFTP as root through sudo on the same connection, opened when
+	// a call asks for sudo and closed by the first call that does not.
+	root     *sftp.Client
+	rootDone chan struct{}
+	backups  []editBackup // editor versions of this login only
+	current  atomic.Pointer[transport]
 }
 type Entry struct {
 	Name, Mode               string
@@ -46,6 +50,7 @@ func (f *fileSession) clear() {
 	}
 	f.current.Store(nil)
 	f.conn, f.client, f.backups = nil, nil, nil
+	f.root, f.rootDone = nil, nil
 }
 
 // abort ends the session from reset without waiting for a transfer: closing
@@ -61,10 +66,11 @@ func (f *fileSession) abort() {
 }
 
 // Browsing and editing share one SFTP connection, separate from the
-// dashboard, terminals and the transfer queue (transfers.go).
-func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
+// dashboard, terminals and the transfer queue (transfers.go). With sudo,
+// fn gets the root session on that connection instead.
+func (d *Desktop) withFiles(sudo bool, fn func(*sftp.Client) error) error {
 	d.mu.Lock()
-	reach, epoch := d.access, d.epoch
+	reach, epoch, host := d.access, d.epoch, d.profile.Target
 	d.mu.Unlock()
 	if reach == nil {
 		return offline
@@ -96,8 +102,20 @@ func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
 		f.conn, f.client = conn, client
 		f.current.Store(conn)
 	}
+	client := f.client
+	if !sudo {
+		// Turning sudo off gives up root at once.
+		f.dropRoot()
+	} else {
+		// No deadline yet: the password may take the user a while.
+		root, err := d.rootClient(host)
+		if err != nil {
+			return err
+		}
+		client = root
+	}
 	f.conn.netConn.SetDeadline(time.Now().Add(2 * time.Minute))
-	err := fn(f.client)
+	err := fn(client)
 	if err != nil {
 		// Keep the session after an ordinary refusal such as a missing file;
 		// reconnect only when the link itself no longer answers.
@@ -108,13 +126,65 @@ func (d *Desktop) withFiles(fn func(*sftp.Client) error) error {
 		}
 	}
 	f.conn.netConn.SetDeadline(time.Time{})
-	return err
+	return permission(err, sudo)
 }
-func (d *Desktop) Files(dir string) (Folder, error) {
+
+// dropRoot ends the root SFTP session. Call with f.mu held.
+func (f *fileSession) dropRoot() {
+	if f.root != nil {
+		f.root.Close()
+	}
+	f.root, f.rootDone = nil, nil
+}
+
+// rootClient returns the root SFTP session, starting it when it is not
+// running; sudo may ask for the password. Call with f.mu held.
+func (d *Desktop) rootClient(host Target) (*sftp.Client, error) {
+	f := &d.files
+	if f.root != nil {
+		select {
+		case <-f.rootDone:
+			f.dropRoot()
+		default:
+			return f.root, nil
+		}
+	}
+	ask := func(again bool) (string, error) {
+		p := Prompt{Host: host.address(), Sudo: true,
+			Questions: []Question{{"รหัสผ่าน sudo ของ " + host.User, false}}}
+		if again {
+			p.Instruction = "รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง"
+		}
+		answers, err := d.prompts.ask(p)
+		if err != nil {
+			return "", err
+		}
+		return answers[0], nil
+	}
+	root, err := openRoot(f.conn, ask)
+	if err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	go func() {
+		root.Wait()
+		close(done)
+	}()
+	f.root, f.rootDone = root, done
+	return root, nil
+}
+
+// Files lists dir, as root with sudo. An empty dir is the SSH account's
+// home, also with sudo.
+func (d *Desktop) Files(dir string, sudo bool) (Folder, error) {
 	var out Folder
-	err := d.withFiles(func(c *sftp.Client) error {
+	err := d.withFiles(sudo, func(c *sftp.Client) error {
 		if dir == "" {
-			dir = "."
+			home, err := d.files.client.RealPath(".")
+			if err != nil {
+				return err
+			}
+			dir = home
 		}
 		canonical, err := c.RealPath(dir)
 		if err != nil {
@@ -155,12 +225,12 @@ func validPath(name string) bool {
 	return strings.HasPrefix(name, "/") && name != "/" && path.Clean(name) == name && !strings.ContainsAny(name, "\x00\r\n")
 }
 
-func (d *Desktop) FileAction(action, name, value string) error {
+func (d *Desktop) FileAction(action, name, value string, sudo bool) error {
 	bad := errors.New("ชื่อไฟล์หรือคำสั่งไม่ถูกต้อง")
 	if !validPath(name) {
 		return bad
 	}
-	return d.withFiles(func(c *sftp.Client) error {
+	return d.withFiles(sudo, func(c *sftp.Client) error {
 		if action == "mkdir" {
 			return c.Mkdir(name)
 		}
@@ -200,9 +270,9 @@ func (d *Desktop) FileAction(action, name, value string) error {
 		return bad
 	})
 }
-func (d *Desktop) ReadText(name string) (string, error) {
+func (d *Desktop) ReadText(name string, sudo bool) (string, error) {
 	var text string
-	err := d.withFiles(func(c *sftp.Client) error {
+	err := d.withFiles(sudo, func(c *sftp.Client) error {
 		st, err := c.Lstat(name)
 		if err != nil {
 			return err

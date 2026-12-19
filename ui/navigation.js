@@ -109,7 +109,7 @@ function navigate(forward=false,closing=false){
   if(view.dir&&view.dir!==folderPath){
     // Only an SFTP directory change requires another read. If it fails,
     // preserve the current screen and navigation position.
-    return run(async()=>commit(await api.Files(view.dir)));
+    return run(async()=>commit(await api.Files(view.dir,asRoot())));
   }
   commit();
 }

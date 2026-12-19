@@ -36,7 +36,7 @@
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.20.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.21.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">
@@ -129,7 +129,8 @@
 <section id="filePage" hidden>
 <div class="fileBar"><button id="homeDir">Home</button><button id="upDir" aria-label="โฟลเดอร์แม่">↑</button>
 <input id="location" aria-label="พาธบนเซิร์ฟเวอร์" placeholder="/home"><button id="goDir">ไป</button>
-<button id="configs">ไฟล์ตั้งค่า</button><button id="mkdir">+ โฟลเดอร์</button></div>
+<button id="configs">ไฟล์ตั้งค่า</button><button id="mkdir">+ โฟลเดอร์</button>
+<label class="sudoSwitch" title="ดู แก้ไข เปลี่ยนชื่อ เปลี่ยนสิทธิ์ และลบด้วยสิทธิ์ root ผ่าน sudo · อัปโหลดและดาวน์โหลดยังใช้สิทธิ์ของบัญชี SSH"><input type="checkbox" id="fileSudo"> sudo</label></div>
 <div class="fileBar transferBar">
 <label class="conflict" title="ใช้กับงานโอนถัดไปเท่านั้น แล้วกลับเป็น ข้าม">ถ้ามีชื่อซ้ำ <select id="conflict"><option value="skip">ข้าม ไม่แตะไฟล์เดิม</option><option value="overwrite">เขียนทับ (คงสิทธิ์เดิม)</option></select></label>
 <button id="downloadSelected" hidden>ดาวน์โหลดที่เลือก</button><button id="clearSelection" hidden>ยกเลิกการเลือก</button>
@@ -298,11 +299,11 @@
 <footer><button type="button" id="importCancel">ยกเลิก</button><button type="submit" class="primary" id="importApply">นำเข้า</button></footer>
 </form></dialog>
 <dialog id="promptDialog" aria-labelledby="promptTitle"><form id="promptForm" autocomplete="off">
-<h2 id="promptTitle">เซิร์ฟเวอร์ขอยืนยันตัวตนเพิ่ม</h2>
+<h2 id="promptTitle"></h2>
 <p id="promptHost"></p>
 <p id="promptText" hidden></p>
 <div id="promptFields"></div>
-<p class="muted">คำตอบใช้กับการเข้าสู่ระบบครั้งนี้เท่านั้นและไม่บันทึก · เมื่อเข้าสู่ระบบแล้ว ส่วนอื่นของโปรแกรมใช้การเชื่อมต่อนี้ร่วมกันโดยไม่ถามซ้ำ</p>
+<p class="muted" id="promptNote"></p>
 <footer><button type="button" id="promptCancel">ยกเลิก</button><button type="submit" class="primary" id="promptOk">ส่ง</button></footer>
 </form></dialog>
 <dialog id="watchDialog" aria-labelledby="watchTitle"><form id="watchForm">

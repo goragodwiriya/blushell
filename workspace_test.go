@@ -13,7 +13,7 @@ import (
 func testRemoteFiles(t *testing.T, d *Desktop) {
 	dir := t.TempDir()
 	sub := dir + "/folder"
-	if err := d.FileAction("mkdir", sub, ""); err != nil {
+	if err := d.FileAction("mkdir", sub, "", false); err != nil {
 		t.Fatal(err)
 	}
 	name := "hello ทดสอบ.txt"
@@ -44,29 +44,29 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if b := upload(sub, false, local); b.State != "done" || b.Skipped != 1 {
 		t.Fatal("overwrote existing file", b)
 	}
-	if err := d.FileAction("remove", sub, ""); err == nil {
+	if err := d.FileAction("remove", sub, "", false); err == nil {
 		t.Fatal("removed non-empty folder")
 	}
 	// A refused operation keeps the SFTP session instead of reconnecting.
 	if session == nil || d.files.current.Load() != session {
 		t.Fatal("SFTP session dropped after an ordinary error")
 	}
-	folder, err := d.Files(sub)
+	folder, err := d.Files(sub, false)
 	if err != nil || len(folder.Entries) != 1 || folder.Entries[0].Name != name || folder.Entries[0].Mode != "-rw-------" {
 		t.Fatal(err, folder)
 	}
 	remote := sub + "/" + name
-	if err = d.FileAction("rename", remote, "../escape"); err == nil {
+	if err = d.FileAction("rename", remote, "../escape", false); err == nil {
 		t.Fatal("accepted traversal")
 	}
-	if err = d.FileAction("rename", remote, "copy"); err != nil {
+	if err = d.FileAction("rename", remote, "copy", false); err != nil {
 		t.Fatal(err)
 	}
 	remote = sub + "/copy"
-	if text, err := d.ReadText(remote); err != nil || text != "สวัสดี" {
+	if text, err := d.ReadText(remote, false); err != nil || text != "สวัสดี" {
 		t.Fatal(err, text)
 	}
-	if err = d.FileAction("chmod", remote, "640"); err != nil {
+	if err = d.FileAction("chmod", remote, "640", false); err != nil {
 		t.Fatal(err)
 	}
 	// Overwriting replaces the content and keeps the replaced file's mode.
@@ -75,10 +75,10 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if b := upload(sub, true, replacement); b.State != "done" || b.Skipped != 0 {
 		t.Fatal("overwrite", b)
 	}
-	if text, _ := d.ReadText(remote); text != "ใหม่" {
+	if text, _ := d.ReadText(remote, false); text != "ใหม่" {
 		t.Fatal("overwrite content", text)
 	}
-	if folder, _ = d.Files(sub); len(folder.Entries) != 1 || folder.Entries[0].Mode != "-rw-r-----" {
+	if folder, _ = d.Files(sub, false); len(folder.Entries) != 1 || folder.Entries[0].Mode != "-rw-r-----" {
 		t.Fatal("overwrite mode", folder)
 	}
 	if b := download(sub, "copy", local, false); b.Skipped != 1 {
@@ -99,7 +99,7 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if b, _ := os.ReadFile(local); string(b) != "ใหม่" {
 		t.Fatal("local overwrite content", string(b))
 	}
-	if err = d.FileAction("remove", remote, ""); err != nil {
+	if err = d.FileAction("remove", remote, "", false); err != nil {
 		t.Fatal(err)
 	}
 	// Concurrent writes must still produce the exact bytes, in order.
@@ -116,7 +116,7 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if back, _ := os.ReadFile(dir + "/bulk.back"); !bytes.Equal(back, blob) {
 		t.Fatal("transferred file differs")
 	}
-	if err = d.FileAction("remove", sub+"/bulk.bin", ""); err != nil {
+	if err = d.FileAction("remove", sub+"/bulk.bin", "", false); err != nil {
 		t.Fatal(err)
 	}
 	large := strings.Repeat("ก", 90000)
@@ -126,13 +126,13 @@ func testRemoteFiles(t *testing.T, d *Desktop) {
 	if b := upload(sub, false, local); b.State != "done" {
 		t.Fatal(b)
 	}
-	if text, err := d.ReadText(sub + "/" + name); err != nil || !strings.Contains(text, "256 KiB") || strings.ContainsRune(text, '�') {
+	if text, err := d.ReadText(sub+"/"+name, false); err != nil || !strings.Contains(text, "256 KiB") || strings.ContainsRune(text, '�') {
 		t.Fatal("truncated UTF-8 preview", err)
 	}
-	if err := d.FileAction("remove", sub+"/"+name, ""); err != nil {
+	if err := d.FileAction("remove", sub+"/"+name, "", false); err != nil {
 		t.Fatal(err)
 	}
-	if err = d.FileAction("remove", sub, ""); err != nil {
+	if err = d.FileAction("remove", sub, "", false); err != nil {
 		t.Fatal(err)
 	}
 }
