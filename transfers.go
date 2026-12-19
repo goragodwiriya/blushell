@@ -151,7 +151,7 @@ func transferError(err error) string {
 func tempName() string {
 	b := make([]byte, 8)
 	rand.Read(b)
-	return ".blupanel-" + hex.EncodeToString(b) + ".part"
+	return ".blushell-" + hex.EncodeToString(b) + ".part"
 }
 
 func (d *Desktop) UploadFiles(dir string, overwrite bool) (int, error) {

@@ -52,7 +52,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       {Group:'backup',Code:'db-backup',Label:'สำรอง MariaDB พร้อม SHA256',Fields:'database name',Write:true,Sudo:false},
       {Group:'db',Code:'db-grant',Label:'ให้สิทธิ์บัญชี MariaDB เดิม',Fields:'database dbuser grant',Write:true,Sudo:true}
     ],
-    Hosting:async group=>{window.inventoryReads=(window.inventoryReads||0)+1;return {Source:'NO_PANEL',Rows:[['app.example.org','nginx',null,'enabled',null,'Desktop']]};},
+    Hosting:async group=>{window.inventoryReads=(window.inventoryReads||0)+1;return {Source:'NO_PANEL',Rows:[['app.example.org','nginx',null,'enabled',null,'BluShell']]};},
     Tools:async()=>{window.probes=(window.probes||0)+1;return {space:true,versions:true};},
     Preview:async(action,target,admin)=>(admin?'sudo -- ':'')+(action==='space'?'df -hT':action+' '+target),
     OpenEditor:async(path,sudo)=>{if(path.includes('apache2.conf'))throw Error('missing');await window.rootSession(sudo);

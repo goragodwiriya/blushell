@@ -1,4 +1,4 @@
-module blupaneldesktop
+module github.com/goragodwiriya/blushell
 
 go 1.26.0
 

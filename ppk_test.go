@@ -32,7 +32,7 @@ func checkSigner(t *testing.T, name string, signer ssh.Signer, want ssh.PublicKe
 	if !bytes.Equal(signer.PublicKey().Marshal(), want.Marshal()) {
 		t.Fatal(name, "public key differs from PuTTYgen output")
 	}
-	message := []byte("blupanel " + name)
+	message := []byte("blushell " + name)
 	sig, err := signer.Sign(rand.Reader, message)
 	if err != nil || want.Verify(message, sig) != nil {
 		t.Fatal(name, "signature", err)

@@ -41,16 +41,16 @@ var operations = []Operation{
 	{"web", "new-static", "สร้างเว็บ Static", "engine domain user", true, true, ""},
 	{"web", "new-php", "สร้างเว็บ PHP-FPM", "engine domain user version", true, true, ""},
 	{"web", "new-proxy", "สร้าง Reverse Proxy", "engine domain port", true, true, ""},
-	{"web", "site-off", "ปิด Virtual Host ของ Desktop", "engine domain", true, true, ""},
-	{"web", "site-on", "เปิด Virtual Host ของ Desktop", "engine domain", true, true, ""},
-	{"web", "site-alias", "เพิ่มชื่อโดเมนให้เว็บ Desktop", "engine domain alias", true, true, ""},
-	{"web", "site-php", "เปลี่ยน PHP เว็บ Desktop", "engine domain version", true, true, ""},
+	{"web", "site-off", "ปิด Virtual Host ของ BluShell", "engine domain", true, true, ""},
+	{"web", "site-on", "เปิด Virtual Host ของ BluShell", "engine domain", true, true, ""},
+	{"web", "site-alias", "เพิ่มชื่อโดเมนให้เว็บ BluShell", "engine domain alias", true, true, ""},
+	{"web", "site-php", "เปลี่ยน PHP เว็บ BluShell", "engine domain version", true, true, ""},
 	{"web", "site-port", "เปลี่ยนพอร์ต Reverse Proxy", "engine domain port", true, true, ""},
 	{"web", "web-config", "ตรวจค่าทั้งสองเว็บเซิร์ฟเวอร์", "", false, true, `if command -v nginx >/dev/null; then nginx -t; fi
 if command -v apache2ctl >/dev/null; then apache2ctl configtest; fi`},
 	{"web", "vhost-list", "ดู Virtual Hosts ของ Apache", "", false, true, "apache2ctl -S"},
 	{"web", "web-size", "ขนาดโฟลเดอร์เว็บ", "path", false, false, "du -sh -- {{path}}"},
-	{"web", "web-logs", "ติดตาม Log เว็บ Desktop", "engine domain", false, true, "tail -n 60 -F /var/log/{{engine}}/blu-{{domain}}.access.log /var/log/{{engine}}/blu-{{domain}}.error.log"},
+	{"web", "web-logs", "ติดตาม Log เว็บ BluShell", "engine domain", false, true, "tail -n 60 -F /var/log/{{engine}}/blu-{{domain}}.access.log /var/log/{{engine}}/blu-{{domain}}.error.log"},
 
 	{"customers", "customer-add", "สร้างบัญชี Linux แบบ nologin", "user", true, true, `test -x /usr/sbin/nologin
 useradd -m -s /usr/sbin/nologin -- {{user}}
@@ -161,7 +161,7 @@ test -s database.sha256
 test "$(sha256sum database.pg | cut -d' ' -f1)" = "$(cat database.sha256)"
 createdb -- {{database}}
 pg_restore --exit-on-error --no-owner -d {{database}} database.pg`},
-	{"backup", "backup-list", "ชุดสำรอง Desktop", "", false, false, `du -sh -- "$HOME"/blu-backups/*`},
+	{"backup", "backup-list", "ชุดสำรอง BluShell", "", false, false, `du -sh -- "$HOME"/blu-backups/*`},
 
 	{"security", "ssh-test", "ตรวจการตั้งค่า SSH", "", false, true, "sshd -t && echo OK"},
 	{"security", "ssh-info", "นโยบาย SSH", "", false, true, "sshd -T | grep -E '^(port|permitrootlogin|passwordauthentication|pubkeyauthentication|maxauthtries|allowusers|allowgroups) '"},

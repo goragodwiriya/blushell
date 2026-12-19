@@ -55,7 +55,7 @@ func waitMoving(t *testing.T, d *Desktop) Transfer {
 func noLeftovers(t *testing.T, dir string) {
 	t.Helper()
 	filepath.WalkDir(dir, func(p string, _ fs.DirEntry, _ error) error {
-		if strings.Contains(filepath.Base(p), ".blupanel-") {
+		if strings.Contains(filepath.Base(p), ".blushell-") {
 			t.Fatal("temporary file left behind:", p)
 		}
 		return nil

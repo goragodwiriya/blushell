@@ -44,7 +44,7 @@ if [[ $mode == new-* ]]; then
     mkdir -m 755 -- "$root/public"
     chown -- "$owner" "$root/public"
   fi
-  (set -C; echo "# BluPanel Desktop $domain" > "$file")
+  (set -C; echo "# BluShell $domain" > "$file")
   created=1
   chmod 644 "$file"
   if [[ $engine == nginx ]]; then
@@ -108,7 +108,9 @@ if [[ $mode == new-* ]]; then
 else
   test -f "$file"
   test ! -L "$file"
-  test "$(head -n 1 "$file")" = "# BluPanel Desktop $domain"
+  # Sites made before 0.22 carry the app's old name, BluPanel Desktop.
+  first=$(head -n 1 "$file")
+  test "$first" = "# BluShell $domain" || test "$first" = "# BluPanel Desktop $domain"
 fi
 case "$mode" in
   site-off)

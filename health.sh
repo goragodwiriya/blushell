@@ -1,4 +1,4 @@
-# BluPanel Desktop health facts. Read-only: prints facts, changes nothing.
+# BluShell health facts. Read-only: prints facts, changes nothing.
 # Root-only checks run when the account is root or the app uses sudo -n.
 export LC_ALL=C
 t(){ if command -v timeout >/dev/null 2>&1; then timeout 20 "$@"; else "$@"; fi; }

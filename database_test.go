@@ -28,7 +28,7 @@ func TestBuildQuery(t *testing.T) {
 	if err != nil || len(st) != 3 {
 		t.Fatal(sql, err)
 	}
-	for _, want := range []string{"SET SESSION TRANSACTION READ ONLY;", "USE `shop``x`;", "select 1 -- note\n;\nSELECT ROW_COUNT() AS __blupanel_done_0;", "SELECT ROW_COUNT() AS __blupanel_done_2;"} {
+	for _, want := range []string{"SET SESSION TRANSACTION READ ONLY;", "USE `shop``x`;", "select 1 -- note\n;\nSELECT ROW_COUNT() AS __blushell_done_0;", "SELECT ROW_COUNT() AS __blushell_done_2;"} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("missing %q in %s", want, sql)
 		}
@@ -59,7 +59,7 @@ func TestBuildQuery(t *testing.T) {
 func TestParseDBXML(t *testing.T) {
 	data := "<?xml version=\"1.0\"?>\n\n<resultset statement=\"SELECT\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <row>\n\t<field name=\"id\">1</field>\n\t<field name=\"n\" xsi:nil=\"true\" />\n\t<field name=\"b\">\x00\xff&lt;</field>\n  </row>\n</resultset>\n" +
 		"<?xml version=\"1.0\"?>\n\n<resultset statement=\"x\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"></resultset>\n" +
-		"<?xml version=\"1.0\"?>\n<resultset statement=\"y\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <row>\n\t<field name=\"__blupanel_done_0\">-1</field>\n  </row>\n  <row>\n\t<field name=\"x\">cut"
+		"<?xml version=\"1.0\"?>\n<resultset statement=\"y\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n  <row>\n\t<field name=\"__blushell_done_0\">-1</field>\n  </row>\n  <row>\n\t<field name=\"x\">cut"
 	sets, partial := parseDBXML([]byte(data))
 	if !partial || len(sets) != 3 {
 		t.Fatal(sets, partial)
@@ -68,7 +68,7 @@ func TestParseDBXML(t *testing.T) {
 	if strings.Join(r.Columns, ",") != "id,n,b" || r.Rows[0][1] != nil || *r.Rows[0][2] != "\uFFFD\uFFFD<" {
 		t.Error(r)
 	}
-	if len(sets[1].result.Rows) != 0 || sets[2].marker != "__blupanel_done_0" || len(sets[2].result.Rows) != 1 {
+	if len(sets[1].result.Rows) != 0 || sets[2].marker != "__blushell_done_0" || len(sets[2].result.Rows) != 1 {
 		t.Error(sets[1:])
 	}
 }

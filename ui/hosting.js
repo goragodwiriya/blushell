@@ -7,7 +7,7 @@ const hostingGroups={
  ssl:['SSL / HTTPS','ออกและต่ออายุใบรับรองผ่าน Certbot ของระบบ','โดเมน|ผู้ออก|สถานะ|หมดอายุ UTC|ต่ออายุ'],
  db:['ฐานข้อมูล','จัดการ MariaDB และ PostgreSQL ตามสิทธิ์ของบัญชีบนเครื่อง','ชื่อฐาน|ลูกค้า|Charset|ขนาด B'],
  mail:['อีเมล','ดูโควตากล่องจดหมายและจัดการคิว Postfix ทีละรายการ','อีเมล|เปิดใช้|โควตา MB|เมลโดเมน'],
- backup:['สำรองและกู้คืน','ชุดสำรองของ Desktop อยู่ใน ~/blu-backups แยกจากชุดสำรองของ BluHost','ชื่อชุด|ประเภท'],
+ backup:['สำรองและกู้คืน','ชุดสำรองของ BluShell อยู่ใน ~/blu-backups แยกจากชุดสำรองของ BluHost','ชื่อชุด|ประเภท'],
  security:['ความปลอดภัย','ตรวจ SSH, UFW และ Fail2ban · ตารางแสดงเหตุการณ์ของ BluHost','เวลา UTC|ผู้ใช้|งาน|ผล'],
  logs:['ทราฟฟิกและ Log','สถิติรายวันของ BluHost และบันทึกจากบริการของระบบ','โดเมน|วันที่|คำขอ|ผู้เข้าชม|4xx|5xx|ขนาด B'],
  jobs:['งานระบบ','งานตามเวลาของ BluHost และการจัดการ Cron, systemd และแพ็กเกจของระบบ','งาน|กำหนดเวลา|เปิดใช้|ล่าสุด UTC|ผล']
@@ -107,7 +107,7 @@ function inventoryValues(row){
     case 'mail':return {email:row[0]};
     case 'backup':return {backup:row[0]};
     case 'dns':case 'ssl':return {domain:row[0]};
-    case 'web':return row[5]==='Desktop'?{domain:row[0],engine:row[1]}:{domain:row[0]};
+    case 'web':return row[5]==='BluShell'?{domain:row[0],engine:row[1]}:{domain:row[0]};
   }
 }
 function resourceActions(row,values){

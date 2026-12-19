@@ -1,0 +1,37 @@
+.TH BLUSHELL 1 "@DATE@" "BluShell @VERSION@" "User Commands"
+.SH NAME
+blushell \- manage Linux servers over SSH from a desktop window
+.SH SYNOPSIS
+.B blushell
+.SH DESCRIPTION
+.B BluShell
+is a desktop SSH client with a Thai interface. It opens terminal tabs,
+browses and edits files over SFTP (with sudo when needed), queues uploads
+and downloads, forwards ports, follows logs, checks server health and
+manages user accounts, websites and MariaDB databases.
+Nothing needs to be installed on the server: everything runs over SSH.
+.PP
+It takes no command-line options. Servers are added and opened from the
+window.
+.SH FILES
+.TP
+.I ~/.config/BluShell/profiles.json
+Saved servers: address, user, pinned host key and options.
+Passwords and key contents are never written here.
+.TP
+.I ~/.config/BluShell/key-paths/
+Where each saved server's private key file is, when remembered.
+.PP
+On first start, the folder of the app's old name,
+.IR ~/.config/BluPanelDesktop ,
+is moved here.
+.SH ENVIRONMENT
+.TP
+.B SSH_AUTH_SOCK
+An ssh-agent to ask for keys before prompting for a passphrase.
+.SH SEE ALSO
+.BR ssh (1),
+.BR sftp (1),
+.BR ssh-agent (1)
+.PP
+https://goragodwiriya.github.io/blushell/

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BluShell · โปรแกรม SSH สำหรับดูแลเซิร์ฟเวอร์ Linux</title>
+<meta name="description" content="BluShell โปรแกรม SSH บนเดสก์ท็อปภาษาไทย ใช้แทน PuTTY ได้ Terminal หลายแท็บ ไฟล์ SFTP แก้ไฟล์ด้วย sudo ส่งต่อพอร์ต Log ตรวจสุขภาพเครื่อง และฐานข้อมูล ฟรีและโอเพนซอร์ส">
+<meta name="theme-color" content="#0f1b33">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BluShell · จัดการเซิร์ฟเวอร์ Linux ผ่าน SSH ในหน้าต่างเดียว">
+<meta property="og:description" content="Terminal ไฟล์ SFTP Log ตรวจสุขภาพเครื่อง ฐานข้อมูล และส่งต่อพอร์ต ไม่ต้องติดตั้งอะไรบนเซิร์ฟเวอร์ ฟรีและโอเพนซอร์ส (MIT)">
+<meta property="og:image" content="https://goragodwiriya.github.io/blushell/overview.png">
+<meta property="og:url" content="https://goragodwiriya.github.io/blushell/">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 16 224 224'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234384ff'/%3E%3Cstop offset='1' stop-color='%23174bcc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='16' y='16' width='224' height='224' rx='52' fill='url(%23g)'/%3E%3Cpath d='M72 86l50 42-50 42' fill='none' stroke='%23fff' stroke-width='24' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M140 172h46' stroke='%2374cafe' stroke-width='24' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root{
+  --ink:#0f1b33;--ink2:#1b2a4a;--text:#1d2939;--muted:#5b6b85;--line:#e3e9f3;--bg:#f5f8fd;
+  --blue:#2f6bff;--blue2:#174bcc;--sky:#74cafe;--green:#12a37a;
+  --sans:"Noto Sans Thai","Sarabun","Leelawadee UI","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"DejaVu Sans Mono","Cascadia Mono",Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:16px/1.7 var(--sans);color:var(--text);background:#fff}
+a{color:var(--blue2)}
+img{max-width:100%;height:auto;display:block}
+.wrap{width:min(1160px,100% - 40px);margin:0 auto}
+code{font:0.92em var(--mono);background:#eef3fb;border-radius:6px;padding:1px 6px}
+
+/* Header */
+header{position:sticky;top:0;z-index:5;background:rgba(15,27,51,.92);backdrop-filter:blur(8px);color:#fff}
+header .wrap{display:flex;align-items:center;gap:28px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:700;font-size:21px;letter-spacing:-.3px}
+.logo svg{width:32px;height:32px}
+header nav{display:flex;gap:22px;margin-left:auto;font-size:15px}
+header nav a{color:#c9d6ee;text-decoration:none}
+header nav a:hover{color:#fff}
+
+/* Hero */
+.hero{background:radial-gradient(1100px 520px at 75% -10%,#2a4f9e 0,transparent 60%),linear-gradient(180deg,var(--ink) 0,var(--ink2) 100%);color:#fff;padding:72px 0 0;overflow:hidden}
+.hero h1{font-size:clamp(32px,5vw,54px);line-height:1.2;margin:0 0 18px;letter-spacing:-.5px;max-width:880px}
+.hero h1 span{color:var(--sky)}
+.hero p.lead{font-size:clamp(17px,2vw,20px);color:#cdd9ef;max-width:780px;margin:0 0 30px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:13px 22px;border-radius:12px;font-weight:600;text-decoration:none;font-size:16px;border:1px solid transparent;transition:transform .15s,background .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.primary{background:var(--blue);color:#fff;box-shadow:0 8px 24px rgba(47,107,255,.35)}
+.btn.primary:hover{background:#255ee8}
+.btn.ghost{color:#fff;border-color:#3d5486;background:rgba(255,255,255,.04)}
+.btn.ghost:hover{background:rgba(255,255,255,.1)}
+.btn small{font-weight:400;opacity:.8}
+.meta{margin:18px 0 0;font-size:14px;color:#9fb1d3}
+.meta b{color:#dbe6fa;font-weight:600}
+.shot{margin:56px auto 0;max-width:1060px;border-radius:14px 14px 0 0;background:#0b1426;padding:10px 10px 0;box-shadow:0 -10px 60px rgba(0,0,0,.35)}
+.shot .dots{display:flex;gap:7px;padding:2px 6px 10px}
+.shot .dots i{width:11px;height:11px;border-radius:50%;background:#2c3c5e}
+.shot img{border-radius:6px 6px 0 0}
+
+/* Sections */
+section{padding:84px 0}
+section.alt{background:var(--bg)}
+.kicker{color:var(--blue2);font-weight:700;font-size:14px;letter-spacing:.4px;margin:0 0 8px}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.25;margin:0 0 14px;letter-spacing:-.3px;color:var(--ink)}
+.intro{color:var(--muted);font-size:18px;max-width:760px;margin:0 0 44px}
+
+/* PuTTY strip */
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.chip b{display:block;color:var(--ink);margin-bottom:4px}
+.chip span{color:var(--muted);font-size:15px}
+
+/* Feature rows */
+.feature{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:56px;align-items:center;margin:0 0 88px}
+.feature:last-child{margin-bottom:0}
+.feature.flip{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.feature.flip .copy{order:2}
+.feature h3{font-size:26px;line-height:1.3;margin:0 0 12px;color:var(--ink)}
+.feature p{color:var(--muted);margin:0 0 14px}
+.feature ul{margin:0;padding:0;list-style:none}
+.feature li{position:relative;padding-left:26px;margin:7px 0}
+.feature li::before{content:"";position:absolute;left:2px;top:.62em;width:12px;height:7px;border-left:2.5px solid var(--green);border-bottom:2.5px solid var(--green);transform:rotate(-45deg)}
+.frame{display:block;border-radius:12px;overflow:hidden;border:1px solid var(--line);box-shadow:0 20px 50px rgba(15,27,51,.14);background:#fff}
+.frame:hover{box-shadow:0 24px 60px rgba(15,27,51,.2)}
+
+/* Grid of smaller features */
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.card a.frame{border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+.card div{padding:20px 22px 24px}
+.card h3{margin:0 0 6px;font-size:19px;color:var(--ink)}
+.card p{margin:0;color:var(--muted);font-size:15px}
+
+/* Security */
+.safe{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.safe div{display:flex;gap:14px;align-items:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.safe svg{width:26px;height:26px;flex:none;color:var(--green);margin-top:2px}
+.safe b{display:block;color:var(--ink)}
+.safe span{color:var(--muted);font-size:15px}
+
+/* Install */
+.install{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;display:flex;flex-direction:column}
+.box h3{margin:0 0 4px;font-size:20px;color:var(--ink)}
+.box .req{color:var(--muted);font-size:14px;margin:0 0 16px}
+.box p{margin:0 0 12px;font-size:15px;color:var(--text)}
+.box .btn{margin-top:auto;align-self:flex-start;background:var(--ink);color:#fff;padding:11px 18px;font-size:15px}
+.box .btn:hover{background:var(--ink2)}
+pre{position:relative;margin:0 0 14px;background:var(--ink);color:#e3ecfb;border-radius:12px;padding:40px 18px 16px;font:14px/1.7 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+pre code{background:none;padding:0;font:inherit;color:inherit;border-radius:0}
+pre .c{color:#7f93b8}
+.copyBtn{position:absolute;top:8px;right:8px;font:600 12px var(--sans);background:#26375c;color:#cfdcf5;border:0;border-radius:8px;padding:5px 10px;cursor:pointer}
+.copyBtn:hover{background:#33476f;color:#fff}
+.note{margin:26px 0 0;color:var(--muted);font-size:15px}
+
+/* Footer */
+footer{background:var(--ink);color:#9fb1d3;padding:40px 0;font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center}
+footer a{color:#dbe6fa}
+footer .en{flex-basis:100%;color:#7f93b8;font-size:14px}
+
+@media (max-width:900px){
+  header nav a.hide{display:none}
+  .feature,.feature.flip{grid-template-columns:1fr;gap:26px}
+  .feature.flip .copy{order:0}
+  .grid,.install{grid-template-columns:minmax(0,1fr)}
+  section{padding:64px 0}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="logoFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4384ff"/><stop offset="1" stop-color="#174bcc"/></linearGradient>
+    <symbol id="logo" viewBox="16 16 224 224"><rect x="16" y="16" width="224" height="224" rx="52" fill="url(#logoFill)"/><path d="M72 86l50 42-50 42" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M140 172h46" stroke="#74cafe" stroke-width="24" stroke-linecap="round"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.25-1.28-5.25-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.7 5.38-5.27 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>BluShell</a>
+    <nav aria-label="หัวข้อ">
+      <a href="#features" class="hide">ความสามารถ</a>
+      <a href="#security" class="hide">ความปลอดภัย</a>
+      <a href="#install">ติดตั้ง</a>
+      <a href="https://github.com/goragodwiriya/blushell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="hero">
+  <div class="wrap">
+    <h1>ดูแลเซิร์ฟเวอร์ Linux ผ่าน SSH<br><span>ในหน้าต่างเดียว</span></h1>
+    <p class="lead">Terminal หลายแท็บ ไฟล์ SFTP แก้ไฟล์ตั้งค่าด้วย sudo ส่งต่อพอร์ต อ่าน Log ตรวจสุขภาพเครื่อง และฐานข้อมูล ใช้แทน PuTTY ได้ในงานประจำวัน ไม่ต้องติดตั้ง Agent หรือหน้าเว็บจัดการบนเซิร์ฟเวอร์</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/goragodwiriya/blushell/releases/latest/download/blushell_amd64.deb"><svg aria-hidden="true"><use href="#download"/></svg>ดาวน์โหลดสำหรับ Ubuntu / Debian <small>.deb</small></a>
+      <a class="btn ghost" href="https://github.com/goragodwiriya/blushell/releases/latest/download/BluShell_windows_amd64.zip"><svg aria-hidden="true"><use href="#download"/></svg>Windows <small>.zip</small></a>
+      <a class="btn ghost" href="https://github.com/goragodwiriya/blushell"><svg aria-hidden="true"><use href="#github"/></svg>ซอร์สโค้ด</a>
+    </div>
+    <p class="meta"><b>ฟรีและโอเพนซอร์ส</b> สัญญาอนุญาต MIT · Linux x86-64 (Ubuntu 22.04+, Debian 12+) และ Windows 10/11 x64 · หน้าจอภาษาไทย</p>
+    <div class="shot"><div class="dots"><i></i><i></i><i></i></div><img src="overview.png" width="1220" height="820" alt="หน้าภาพรวมของ BluShell แสดง CPU หน่วยความจำ ดิสก์ กราฟ 60 วินาที และบริการ systemd ของเซิร์ฟเวอร์"></div>
+  </div>
+</div>
+
+<section class="alt" id="putty">
+  <div class="wrap">
+    <p class="kicker">ย้ายมาจาก PuTTY ได้ทันที</p>
+    <h2>ใช้กุญแจ เครื่อง และ Host Key เดิมของคุณ</h2>
+    <p class="intro">ไม่ต้องตั้งค่าใหม่ทีละเครื่อง BluShell อ่านสิ่งที่ PuTTY และ OpenSSH บนเครื่องของคุณมีอยู่แล้ว โดยไม่คัดลอกเนื้อกุญแจไปเก็บที่อื่น</p>
+    <div class="chips">
+      <div class="chip"><b>กุญแจ .ppk, OpenSSH และ PEM</b><span>PuTTY รุ่น 2 และ 3 ใช้ร่วมกับ ssh-agent บน Linux หรือ Pageant บน Windows ได้</span></div>
+      <div class="chip"><b>นำเข้าเครื่องในคลิกเดียว</b><span>จาก <code>~/.ssh/config</code> (รวม Include และ ProxyJump) และ Session ที่บันทึกใน PuTTY</span></div>
+      <div class="chip"><b>เทียบ Host Key ให้</b><span>ตรวจกับ <code>known_hosts</code> และ Host Key ที่ PuTTY จำไว้ เตือนชัดเจนเมื่อไม่ตรง</span></div>
+      <div class="chip"><b>Jump host และ MFA/OTP</b><span>เชื่อมต่อผ่าน bastion ตอบรหัส Google Authenticator หรือ Duo แล้วใช้การเชื่อมต่อร่วมกันโดยไม่ถามซ้ำ</span></div>
+      <div class="chip"><b>Port forwarding -L -R -D</b><span>Local, Remote และ SOCKS5 จำไว้ในโปรไฟล์ให้เปิดเองทุกครั้งที่เชื่อมต่อ</span></div>
+      <div class="chip"><b>ไม่หลุดง่าย</b><span>ส่ง keepalive ทุก 30 วินาที แท็บที่หลุดกด Enter เพื่อเชื่อมต่อใหม่ในแท็บเดิม</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <p class="kicker">ความสามารถ</p>
+    <h2>งานดูแลเครื่องที่ใช้บ่อย รวมไว้ครบ</h2>
+    <p class="intro">ทุกอย่างทำงานผ่าน SSH ด้วยคำสั่งที่มีอยู่แล้วบนเครื่อง งานที่เปลี่ยนระบบจะแสดงคำสั่งให้ตรวจก่อนเรียกใช้เสมอ</p>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>Terminal ที่ใช้งานจริงได้ทั้งวัน</h3>
+        <p>เปิดหลายแท็บ สลับหน้าไปทำงานอื่นได้โดย Shell ยังทำงานอยู่</p>
+        <ul>
+          <li>ค้นหาข้อความย้อนหลัง 5,000 บรรทัด และค้นประวัติคำสั่งด้วย Ctrl+R</li>
+          <li>คัดลอก วาง และร่างคำสั่งหลายบรรทัดก่อนส่ง พร้อมคำเตือนก่อนวาง</li>
+          <li>ปรับขนาดตัวอักษร เลือกธีม และบันทึกทั้งแท็บเป็นไฟล์ข้อความ</li>
+        </ul>
+      </div>
+      <a class="frame" href="terminal.png"><img src="terminal.png" width="1220" height="820" loading="lazy" alt="Terminal ของ BluShell แสดงผล systemctl status และ ls แบบมีสี"></a>
+    </div>
+
+    <div class="feature flip">
+      <div class="copy">
+        <h3>ไฟล์ SFTP พร้อมคิวโอนไฟล์เบื้องหลัง</h3>
+        <p>อัปโหลดและดาวน์โหลดหลายไฟล์หรือทั้งโฟลเดอร์ ลากวางจากเครื่องได้ ระหว่างโอนยังใช้หน้าอื่นต่อได้</p>
+        <ul>
+          <li>แสดงความเร็ว เวลาที่เหลือ และไฟล์ที่กำลังโอน ยกเลิกได้ทุกเมื่อ</li>
+          <li>เขียนไฟล์ชั่วคราวก่อนแล้วจึงย้ายเข้าที่ ไม่มีไฟล์ครึ่งเดียวแทนไฟล์เดิม</li>
+          <li>ชื่อซ้ำข้ามไว้ก่อนเป็นค่าเริ่มต้น เขียนทับได้โดยคงสิทธิ์เดิม</li>
+        </ul>
+      </div>
+      <a class="frame" href="files.png"><img src="files.png" width="1220" height="820" loading="lazy" alt="หน้าไฟล์ SFTP และแผงงานโอนไฟล์ที่กำลังอัปโหลดโฟลเดอร์"></a>
+    </div>
+
+    <div class="feature">
+      <div class="copy">
+        <h3>แก้ไฟล์ตั้งค่า แม้ไฟล์ของ root</h3>
+        <p>เปิด Nginx, Apache, PHP, SSH หรือไฟล์ใดก็ได้ในตัวแก้ไขของแอป เปิดสวิตช์ sudo เมื่อไฟล์เป็นของ root</p>
+        <ul>
+          <li>ตรวจส่วนต่างทีละบรรทัดก่อนบันทึกทุกครั้ง</li>
+          <li>ไม่บันทึกทับถ้าไฟล์บนเครื่องถูกแก้จากที่อื่นระหว่างนั้น</li>
+          <li>เก็บสำเนารุ่นก่อนไว้ย้อนกลับได้ และตรวจค่าบริการหลังบันทึก เช่น <code>nginx -t</code></li>
+        </ul>
+      </div>
+      <a class="frame" href="editor-diff.png"><img src="editor-diff.png" width="1220" height="820" loading="lazy" alt="ตัวแก้ไขของ BluShell แสดงส่วนต่างของไฟล์ nginx ก่อนบันทึก"></a>
+    </div>
+
+    <div class="feature flip">
+      <div class="copy">
+        <h3>Log และการตรวจสุขภาพเครื่อง</h3>
+        <p>อ่าน Journal ทั้งระบบหรือรายบริการ Kernel และไฟล์ใน <code>/var/log</code> กรองระดับและข้อความ ติดตามบรรทัดใหม่แบบสด</p>
+        <ul>
+          <li>ตรวจดิสก์ หน่วยความจำ บริการที่ขัดข้อง ใบรับรอง อัปเดต และ Firewall</li>
+          <li>เรียงปัญหาจากวิกฤตถึงผ่าน พร้อมหลักฐานจากเครื่อง</li>
+          <li>ปุ่มแก้ไขแสดงคำสั่งให้ตรวจก่อนเรียกใช้</li>
+        </ul>
+      </div>
+      <a class="frame" href="health.png"><img src="health.png" width="1220" height="820" loading="lazy" alt="หน้าตรวจสุขภาพเซิร์ฟเวอร์แสดงรายการวิกฤต ควรแก้ และแนะนำ"></a>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <p class="kicker">และอีกมาก</p>
+    <h2>ครบในที่เดียว ไม่ต้องสลับโปรแกรม</h2>
+    <p class="intro">ทุกหน้าใช้การเชื่อมต่อของตัวเอง หน้าหนึ่งช้าหรือหลุดไม่กระทบหน้าอื่น</p>
+    <div class="grid">
+      <div class="card"><a class="frame" href="logs.png"><img src="logs.png" width="1220" height="820" loading="lazy" alt="หน้า Log"></a><div><h3>Log สด</h3><p>Journal, Kernel, Log เว็บ และ /var/log กรองระดับ ค้นหา และบันทึกเป็นไฟล์</p></div></div>
+      <div class="card"><a class="frame" href="database.png"><img src="database.png" width="1220" height="820" loading="lazy" alt="หน้าฐานข้อมูล"></a><div><h3>ฐานข้อมูล MariaDB</h3><p>ดูฐาน ตาราง ข้อมูล และโครงสร้าง เรียก SQL และสำรองฐาน โดยไม่ต้องเปิดพอร์ตฐานข้อมูล</p></div></div>
+      <div class="card"><a class="frame" href="tunnels.png"><img src="tunnels.png" width="1220" height="820" loading="lazy" alt="หน้าส่งต่อพอร์ต"></a><div><h3>ส่งต่อพอร์ต</h3><p>เปิด MariaDB หรือเว็บภายในเครื่องให้โปรแกรมบนเครื่องคุณใช้ หรือใช้เซิร์ฟเวอร์เป็น SOCKS5</p></div></div>
+      <div class="card"><a class="frame" href="fleet.png"><img src="fleet.png" width="1220" height="820" loading="lazy" alt="ภาพรวมหลายเครื่อง"></a><div><h3>ภาพรวมหลายเครื่อง</h3><p>ติดตาม CPU, RAM, ดิสก์, เครือข่าย และบริการที่ขัดข้องพร้อมกันสูงสุด 4 เครื่อง</p></div></div>
+      <div class="card"><a class="frame" href="hosting.png"><img src="hosting.png" width="1220" height="820" loading="lazy" alt="หน้าโฮสติ้ง"></a><div><h3>งานโฮสติ้ง 90 งาน</h3><p>สร้างเว็บ Nginx/Apache, PHP-FPM, DNS, SSL, เมล และสำรองข้อมูล บน Debian/Ubuntu</p></div></div>
+      <div class="card"><a class="frame" href="users.png"><img src="users.png" width="1220" height="820" loading="lazy" alt="หน้าบัญชีผู้ใช้"></a><div><h3>บัญชีผู้ใช้</h3><p>ดูบัญชี Linux กลุ่มสิทธิ์สำคัญ และเซสชัน สร้างผู้ใช้ ล็อก หรือเปลี่ยนรหัสผ่าน</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="security">
+  <div class="wrap">
+    <p class="kicker">ความปลอดภัย</p>
+    <h2>ออกแบบให้ไม่มีอะไรทำงานโดยที่คุณไม่เห็น</h2>
+    <p class="intro">เครื่องมือดูแลเซิร์ฟเวอร์ต้องไว้ใจได้ BluShell จึงเลือกค่าที่ปลอดภัยไว้ก่อนเสมอ</p>
+    <div class="safe">
+      <div><svg aria-hidden="true"><use href="#check"/></svg><p><b>ปักลายนิ้วมือ Host Key</b><span>ยืนยันลายนิ้วมือ SHA256 ครั้งแรก แล้วจำไว้กับโปรไฟล์ ถ้ากุญแจของเครื่องเปลี่ยนจะไม่เชื่อมต่อ</span></p></div>
+      <div><svg aria-hidden="true"><use href="#check"/></svg><p><b>ไม่เก็บรหัสผ่านลงดิสก์</b><span>รหัสผ่าน รหัสของกุญแจ และรหัส OTP อยู่ในหน่วยความจำเท่านั้น ไม่คัดลอกเนื้อกุญแจ</span></p></div>
+      <div><svg aria-hidden="true"><use href="#check"/></svg><p><b>เห็นคำสั่งก่อนเรียกใช้</b><span>งานที่เปลี่ยนระบบแสดงสคริปต์ทั้งหมดให้ตรวจ ใช้ sudo เฉพาะเมื่อคุณเลือก</span></p></div>
+      <div><svg aria-hidden="true"><use href="#check"/></svg><p><b>ไม่ต้องติดตั้งอะไรบนเซิร์ฟเวอร์</b><span>ไม่มี Agent ไม่ต้องเปิดพอร์ตเพิ่มบนเซิร์ฟเวอร์ ใช้ SSH และคำสั่งที่มีอยู่แล้วบนเครื่อง</span></p></div>
+      <div><svg aria-hidden="true"><use href="#check"/></svg><p><b>Terminal ไม่ยุ่งกับคลิปบอร์ด</b><span>เครื่องปลายทางเขียนคลิปบอร์ดไม่ได้ (OSC 52) และวางหลายบรรทัดต้องยืนยันก่อน</span></p></div>
+      <div><svg aria-hidden="true"><use href="#check"/></svg><p><b>โอเพนซอร์สทั้งหมด</b><span>ซอร์สโค้ดและชุดทดสอบอยู่บน GitHub ตรวจสอบได้ทุกบรรทัด</span></p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="install">
+  <div class="wrap">
+    <p class="kicker">ติดตั้ง</p>
+    <h2>เริ่มใช้ได้ในหนึ่งนาที</h2>
+    <p class="intro">เลือกไฟล์ตามระบบของคุณจากรุ่นล่าสุด ติดตั้งแล้วกด <b>เพิ่มเซิร์ฟเวอร์</b> หรือ <b>นำเข้า</b> จาก SSH config และ PuTTY</p>
+    <div class="install">
+      <div class="box">
+        <h3>Ubuntu และ Debian</h3>
+        <p class="req">Ubuntu 22.04+ หรือ Debian 12+ · x86-64</p>
+        <pre><code>wget https://github.com/goragodwiriya/blushell/releases/latest/download/blushell_amd64.deb
+sudo apt install ./blushell_amd64.deb</code></pre>
+        <p>เปิดจากเมนูแอป หรือสั่ง <code>blushell</code> · apt ติดตั้ง GTK และ WebKitGTK ที่ต้องใช้ให้เอง</p>
+        <a class="btn" href="https://github.com/goragodwiriya/blushell/releases/latest/download/blushell_amd64.deb">ดาวน์โหลด .deb</a>
+      </div>
+      <div class="box">
+        <h3>Linux อื่น ๆ</h3>
+        <p class="req">x86-64 ที่มี GTK 3 และ WebKitGTK 4.1</p>
+        <pre><code>tar xzf blushell_linux_amd64.tar.gz
+./blushell/blushell</code></pre>
+        <p>ติดตั้ง WebKitGTK 4.1 จากแพ็กเกจของระบบก่อน เช่น <code>webkit2gtk4.1</code> บน Fedora หรือ <code>webkit2gtk-4.1</code> บน Arch</p>
+        <a class="btn" href="https://github.com/goragodwiriya/blushell/releases/latest/download/blushell_linux_amd64.tar.gz">ดาวน์โหลด .tar.gz</a>
+      </div>
+      <div class="box">
+        <h3>Windows</h3>
+        <p class="req">Windows 10/11 x64 · รุ่นทดลอง</p>
+        <p>แตกไฟล์ zip แล้วเปิด <code>BluShell.exe</code> ต้องมี Microsoft Edge WebView2 Runtime ซึ่งมีใน Windows 11 อยู่แล้ว</p>
+        <p>ไฟล์ยังไม่ได้ลงลายเซ็นดิจิทัล Windows อาจแสดงคำเตือนก่อนเปิด และยังไม่ได้ทดสอบบน Windows จริงทุกส่วน</p>
+        <a class="btn" href="https://github.com/goragodwiriya/blushell/releases/latest/download/BluShell_windows_amd64.zip">ดาวน์โหลด .zip</a>
+      </div>
+    </div>
+    <p class="note">ตรวจไฟล์ที่ดาวน์โหลดกับ <a href="https://github.com/goragodwiriya/blushell/releases/latest/download/SHA256SUMS">SHA256SUMS</a> ด้วย <code>sha256sum -c SHA256SUMS --ignore-missing</code> · <a href="https://github.com/goragodwiriya/blushell/releases">รุ่นทั้งหมด</a> · <a href="https://github.com/goragodwiriya/blushell/blob/main/docs/manual.md">คู่มือการใช้งาน</a></p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="logo" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>BluShell</a>
+    <span>© 2026 Goragod Wiriya · สัญญาอนุญาต <a href="https://github.com/goragodwiriya/blushell/blob/main/LICENSE">MIT</a></span>
+    <a href="https://github.com/goragodwiriya/blushell">GitHub</a>
+    <a href="https://github.com/goragodwiriya/blushell/issues">แจ้งปัญหา</a>
+    <a href="https://github.com/goragodwiriya/blushell/blob/main/docs/manual.md">คู่มือ</a>
+    <p class="en">BluShell is a free, open-source desktop SSH client for managing Linux servers: terminal tabs, SFTP with a transfer queue, sudo editing, port forwarding, logs, health checks and MariaDB. Its interface is in Thai. BluShell is not affiliated with PuTTY.</p>
+  </div>
+</footer>
+
+<script>
+// A copy button on each command box.
+for(const pre of document.querySelectorAll('pre')){
+  const b=document.createElement('button');
+  b.className='copyBtn';b.type='button';b.textContent='คัดลอก';
+  b.onclick=async()=>{
+    try{await navigator.clipboard.writeText(pre.querySelector('code').innerText);b.textContent='คัดลอกแล้ว';}
+    catch{b.textContent='คัดลอกไม่ได้';}
+    setTimeout(()=>b.textContent='คัดลอก',1600);
+  };
+  pre.append(b);
+}
+</script>
+</body>
+</html>

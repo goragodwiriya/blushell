@@ -1,4 +1,6 @@
 /dist/
+/blushell
+/blushell.exe
 *.key
 *.pem
 .env

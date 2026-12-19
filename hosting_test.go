@@ -195,12 +195,23 @@ exit 0
 			}
 			run("site-off", true)
 			run("site-on", true)
+			// A site made before the rename starts with the app's old name.
+			b, err := os.ReadFile(file)
+			if err != nil || !bytes.HasPrefix(b, []byte("# BluShell shop.example.org\n")) {
+				t.Fatalf("header: %q %v", b[:min(len(b), 40)], err)
+			}
+			b = bytes.Replace(b, []byte("# BluShell"), []byte("# BluPanel Desktop"), 1)
+			if err := os.WriteFile(file, b, 0644); err != nil {
+				t.Fatal(err)
+			}
+			run("site-off", true)
+			run("site-on", true)
 			script, _ := inventoryScript("web")
 			script = strings.ReplaceAll(script, "/etc/", root+"/")
 			script = strings.ReplaceAll(script, "/var/lib/phpcp/panel.db", root+"/missing")
 			data, err := exec.Command("sh", "-c", script).Output()
 			rows, e := parseInventory(data)
-			if err != nil || e != nil || len(rows.Rows) != 1 || rows.Rows[0][0] != "shop.example.org" {
+			if err != nil || e != nil || len(rows.Rows) != 1 || rows.Rows[0][0] != "shop.example.org" || rows.Rows[0][5] != "BluShell" {
 				t.Fatal(string(data), err, e)
 			}
 		})

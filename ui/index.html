@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>BluPanel Desktop</title>
+<title>BluShell</title>
 <link rel="stylesheet" href="vendor/xterm.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="workspace.css">
@@ -29,14 +29,14 @@
 </defs>
 </svg>
 <aside>
-<div class="brand"><svg width="35" height="35" viewBox="0 0 36 36"><path fill="#4384ff" d="M2 4h19a8 8 0 0 1 0 16H2z"/><path fill="#74cafe" d="M2 16h23a8 8 0 0 1 0 16H2z"/><path fill="#174bcc" d="M2 16h26l-7 4H2z"/><path d="M10 10h9M10 25h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>BluPanel</div>
+<div class="brand"><svg width="36" height="36" viewBox="16 16 224 224" aria-hidden="true"><defs><linearGradient id="brandFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4384ff"/><stop offset="1" stop-color="#174bcc"/></linearGradient></defs><rect x="16" y="16" width="224" height="224" rx="52" fill="url(#brandFill)"/><path d="M72 86l50 42-50 42" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/><path d="M140 172h46" stroke="#74cafe" stroke-width="24" stroke-linecap="round"/></svg>BluShell</div>
 <button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่มเซิร์ฟเวอร์</button>
 <button id="openFleet" class="item"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>ภาพรวมหลายเครื่อง</button>
 <h4 class="serversHead">เซิร์ฟเวอร์ของฉัน<button id="importOpen" class="linkButton" title="นำเข้าจาก ~/.ssh/config หรือ Session ของ PuTTY">นำเข้า</button></h4>
 <div id="servers"></div>
 <p id="noServers" hidden>ยังไม่มีเครื่องที่บันทึกไว้</p>
 <template id="serverItem"><button class="item"><svg><use href="#server"/></svg><span></span></button></template>
-<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluPanel Desktop · 0.21.0</small></div></div>
+<div class="sidebottom"><svg><use href="#shield"/></svg><div>SSH · SFTP · Terminal<small>BluShell · 0.22.0</small></div></div>
 </aside>
 <main>
 <header><div id="navHistory">

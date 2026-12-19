@@ -51,17 +51,18 @@ for row in db.execute(sys.argv[2]): print(row[0])' "$db" "$query"
 else echo NO_PANEL; fi
 `
 
-// Only files matching our prefix and header are offered as Desktop sites.
+// Only files matching our prefix and header are offered as BluShell sites.
 const desktopInventory = `for engine in nginx apache2; do
   for file in /etc/"$engine"/sites-available/blu-*.conf; do
     [ -f "$file" ] && [ ! -L "$file" ] && [ -r "$file" ] || continue
     domain=${file##*/blu-}
     domain=${domain%.conf}
     case "$domain" in *[!a-z0-9.-]*) continue;; esac
-    [ "$(head -n 1 "$file")" = "# BluPanel Desktop $domain" ] || continue
+    first=$(head -n 1 "$file")
+    [ "$first" = "# BluShell $domain" ] || [ "$first" = "# BluPanel Desktop $domain" ] || continue
     state=disabled
     if [ -L "/etc/$engine/sites-enabled/blu-$domain.conf" ]; then state=enabled; fi
-    printf '["%s","%s",null,"%s",null,"Desktop"]\n' "$domain" "$engine" "$state"
+    printf '["%s","%s",null,"%s",null,"BluShell"]\n' "$domain" "$engine" "$state"
   done
 done
 `

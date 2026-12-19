@@ -1,0 +1,39 @@
+name: Release
+
+# Push a tag such as v0.22.0, matching the version in main.go.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    # Built on the oldest Ubuntu still supported, so the .deb installs there
+    # and on anything newer (Ubuntu 22.04+, Debian 12+). When GitHub retires
+    # this runner, move to ubuntu-24.04; the .deb then needs Ubuntu 24.04+.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Install GTK and WebKitGTK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Check the tag matches main.go
+        run: |
+          version=$(sed -n 's/^const version = "\(.*\)"$/\1/p' main.go)
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME, main.go $version"; exit 1; }
+      - run: make test
+      - run: make release
+      - name: Inspect the package
+        run: dpkg-deb --info dist/blushell_amd64.deb
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "BluShell ${GITHUB_REF_NAME#v}" --generate-notes \
+            dist/blushell_amd64.deb dist/blushell_linux_amd64.tar.gz dist/BluShell_windows_amd64.zip dist/SHA256SUMS

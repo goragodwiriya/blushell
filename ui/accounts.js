@@ -52,7 +52,7 @@ function renderAccounts(){
     b.onclick=()=>{if(accountFilter===k)return;saveView();accountFilter=k;selection=null;renderAccounts();};
     filters.append(b);
   }
-  $('source').textContent=directory.Panel?'อ่านบัญชี Linux และลูกค้า BluPanel แล้ว':'อ่านได้เฉพาะ Linux · ไม่มีข้อมูลลูกค้า BluPanel หรือสิทธิ์ไม่เพียงพอ ติดป้ายลูกค้าเองได้ในโปรไฟล์';
+  $('source').textContent=directory.Panel?'อ่านบัญชี Linux และลูกค้า BluHost แล้ว':'อ่านได้เฉพาะ Linux · ไม่มีข้อมูลลูกค้า BluHost หรือสิทธิ์ไม่เพียงพอ ติดป้ายลูกค้าเองได้ในโปรไฟล์';
   const query=$('findUser').value.trim().toLowerCase();
   const list=all.filter(a=>matches(a,accountFilter)&&[a.Name,a.Customer,a.Groups,a.UID,a.Shell].join(' ').toLowerCase().includes(query));
   function priority(a){return a.Name===directory.Self?0:customer(a)?1:signals(a).length?2:kind(a)==='regular'?3:4;}
@@ -90,7 +90,7 @@ function accountDetails(){
   function detail(k,v){const group=element('div');group.append(element('dt',k),element('dd',v||'—'));dl.append(group);}
   if(a.Customer){
     const status={active:'ใช้งาน',suspended:'ระงับ',expired:'หมดอายุ'}[a.Status]||a.Status;
-    detail('ลูกค้า BluPanel',a.Customer+' · '+status+' · '+a.Sites+' เว็บไซต์');
+    detail('ลูกค้า BluHost',a.Customer+' · '+status+' · '+a.Sites+' เว็บไซต์');
   }else if(tagged(a))detail('ประเภท','ลูกค้าที่ติดป้ายไว้บนเครื่องนี้');
   if(a.UID>=0){
     detail('UID / GID',a.UID+' / '+a.GID);

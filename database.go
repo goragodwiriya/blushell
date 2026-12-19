@@ -25,7 +25,7 @@ const (
 	dbCellLimit   = 64 << 10
 	dbRowLimit    = 1000
 	dbPageRows    = 100
-	dbDoneMarker  = "__blupanel_done_"
+	dbDoneMarker  = "__blushell_done_"
 )
 
 // dbScript opens the client, falling back to Debian's maintenance account

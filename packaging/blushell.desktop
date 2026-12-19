@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=BluShell
+GenericName=SSH Client
+GenericName[th]=โปรแกรม SSH
+Comment=Manage Linux servers over SSH: terminal, files, logs and more
+Comment[th]=จัดการเซิร์ฟเวอร์ Linux ผ่าน SSH: Terminal ไฟล์ Log และอื่น ๆ
+Exec=blushell
+Icon=blushell
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;sftp;terminal;server;putty;
+StartupWMClass=blushell

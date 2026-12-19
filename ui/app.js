@@ -208,7 +208,7 @@ async function run(action,modal=false){
   if(busy)return;
   $('error').textContent='';notify();lock(true);
   try {
-    if(!api)throw Error('เปิดไฟล์โปรแกรม BluPanel Desktop เพื่อใช้ SSH');
+    if(!api)throw Error('เปิดโปรแกรม BluShell เพื่อใช้ SSH');
     await action();
   } catch(err) {
     if(modal)$('error').textContent=String(err.message||err);
