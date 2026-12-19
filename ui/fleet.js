@@ -73,7 +73,8 @@ function renderWatchList(){
   const query=$('fleetSearch').value.trim().toLowerCase();
   for(const p of profiles){
     const addr=address(p.Target);
-    if(!addr.toLowerCase().includes(query))continue;
+    // Imported servers are pinned by their first login, not by a watch.
+    if(!p.Fingerprint||!addr.toLowerCase().includes(query))continue;
     const primary=mainWatch&&endpoint(p)===endpoint(mainWatch.profile);
     const watch=watches.get(endpoint(p));
     const row=element('div',null,'watchTarget'),name=element('div');

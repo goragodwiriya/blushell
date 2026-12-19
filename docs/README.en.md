@@ -1,4 +1,4 @@
-# BluPanel Desktop 0.18.0
+# BluPanel Desktop 0.19.0
 
 A standalone Thai desktop UI for Linux and Windows. Go and Wails manage one Linux server over SSH and monitor up to three more. No remote agent, PHP or web panel installation is required.
 
@@ -17,10 +17,30 @@ Use the top-left **← ย้อนกลับ** and **→** buttons or **Alt+L
 Without a connection the app shows a start page and the saved servers. There is no sample profile or sample data. The health, accounts, databases, SFTP, log and terminal tabs appear after connecting. The tools and hosting views still preview commands beforehand.
 
 1. Open `dist/BluPanelDesktop` on x86-64 Linux with GTK 3 and WebKitGTK 4.1, or `dist/BluPanelDesktop.exe` on Windows x64 with WebView2. The Windows binary is unsigned and has not been run on Windows.
-2. Select **เพิ่มเซิร์ฟเวอร์**, enter host, SSH port and username and select **ตรวจสอบ SSH**. Compare the SHA256 fingerprint with a trusted provider or console value. Host key verification is independent of OpenSSH config and known_hosts. Investigate any mismatch before removing and recreating the profile.
+2. Select **เพิ่มเซิร์ฟเวอร์**, enter host, SSH port and username and select **ตรวจสอบ SSH**. Compare the SHA256 fingerprint with a trusted provider or console value. When `~/.ssh/known_hosts` or PuTTY's host key cache holds a key for the address, the app compares it: a match needs no second confirmation, while a different stored key shows a red warning to check with the administrator before confirming. Like OpenSSH, the app asks for a key type this computer already trusts, and the profile remembers the key type. Investigate any mismatch before removing and recreating the profile.
 3. Select an OpenSSH, PEM or PuTTY (`.ppk` version 2 or 3) private key. The file chooser opens in the folder of the last selected key, or `~/.ssh`, and shows hidden files. Click **เชื่อมต่อ**. For an encrypted key the app first asks the running agent: SSH_AUTH_SOCK on Linux, and OpenSSH Authentication Agent or Pageant 0.75 or later on Windows. If the agent already holds the key, it connects without a prompt. Otherwise a **รหัสผ่านของกุญแจ** (key passphrase) field appears; enter it and connect again. The passphrase only decrypts the key locally. It is never sent to the server or written to disk, and is asked for again at every login. Legacy encrypted PEM files without an embedded public key need a matching .pub file to be used through an agent. Re-save `.ppk` files encrypted with Argon2d (not the PuTTYgen default) as Argon2id in PuTTYgen first. DSA and Ed448 keys are not supported. If the host accepts SSH password authentication, choose **รหัสผ่านบัญชี SSH** to use it instead. Authentication material stays in memory for new connections to this server until switching hosts, disconnecting or closing the app.
 4. Select **เปิด Terminal โดยตรง** for a shell without the dashboard. The profile remembers the startup mode and authentication method. Enter the SSH account password each time you sign in with a password. With profile and key location recall enabled, click a saved server to connect. Select **•••** to change files, opt out of key location recall or remove the profile. Removing a profile leaves the key file intact.
 5. On first launch the app imports existing WebView profiles. It stores profile metadata and customer tags in BluPanelDesktop/profiles.json and key paths under key-paths in the OS user configuration directory. These are plain text. The app does not copy private key contents or persist passwords. Saving a password profile removes the previously saved key path for that profile. Select a file again if the path was never saved or moved.
+
+### Importing from SSH config or PuTTY
+
+Select **นำเข้า** beside the server list heading, or **นำเข้าจาก SSH config / PuTTY** on the start page. The app reads `~/.ssh/config` (with Include files) and PuTTY saved sessions, from the registry on Windows and `~/.putty` on Linux. It contacts no server and copies no key contents.
+
+- From SSH config: each `Host` without wildcards takes HostName, User, Port, IdentityFile and ProxyJump by OpenSSH rules, first value wins and `Host *` supplies defaults. Without User it uses this computer's username; without IdentityFile the first of `id_ed25519`, `id_ecdsa` or `id_rsa` that exists. `Match` blocks are skipped except `Match all`.
+- From PuTTY: host name, port, user and `.ppk` key file of SSH sessions. Sessions without a user name (where PuTTY asks "login as") must be added by hand. PuTTY proxy settings are not imported.
+- Likely servers are pre-ticked. `git` accounts such as github.com, ProxyCommand hosts and PuTTY proxies are not. Multi-hop jump chains cannot be imported. Servers already in the list are skipped.
+
+Imported servers appear marked **รอยืนยัน Host Key** (host key pending). Click one to check its fingerprint and log in for the first time through the add-server steps. The key file from the original settings is preselected and moves to the pinned profile after a successful login. Until then the server cannot be watched in the multi-server view.
+
+### Connecting through a jump host
+
+Enter **Jump host** as `user@host:port`, like OpenSSH `ProxyJump`, for servers reachable only through a bastion. Without a user it uses the server's user; without a port, 22.
+
+1. **ตรวจสอบ SSH** reads the jump host's fingerprint for you to confirm.
+2. Choose the key or password and select **ตรวจสอบผ่าน Jump host**. The app logs in to the jump host and reads the server's fingerprint through it.
+3. Confirm the server's fingerprint and select **เชื่อมต่อ**.
+
+Both hosts are pinned separately in the profile. The dashboard, terminals, SFTP, the transfer queue, port forwarding and multi-server watches all run through the jump host. The session with the server is encrypted end to end; the jump host only relays encrypted data. The jump host needs `AllowTcpForwarding`, and `PermitOpen` must allow the destination. The same key or password logs in to both hosts, so a password also reaches the jump host: prefer a key when someone else runs the jump host. One hop only.
 
 ## Multi-server dashboard
 
@@ -165,7 +185,7 @@ All tunnels share one SSH connection separate from the dashboard, terminals and 
 
 Select **Terminal** from the dashboard or open directly to bypass Linux reporting. The remote server must allow a PTY. Use **+ Shell** to add tabs and **ขยาย** for a larger view. Try `top` and press `q` to quit. Ctrl+Shift+C and Ctrl+Shift+V copy and paste. Multiline pastes require confirmation.
 
-Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Every connection sends a keepalive every 30 seconds, like OpenSSH `ServerAliveInterval 30`, so NAT and firewalls do not drop idle sessions, and a dead link ends the tab within about two minutes instead of hanging. The terminal ignores OSC 8 links and remote clipboard writes (OSC 52). The dashboard samples every second only on the overview or the multi-server view, every 5 seconds on other views and every 15 seconds while minimized. Password login also answers keyboard-interactive prompts that ask only for the password (PAM servers with PasswordAuthentication off); it never answers other questions such as one-time codes. `.ppk` keys and Pageant work directly, as described under connecting above. Port forwarding is in the **ส่งต่อพอร์ต** tab. MFA/OTP, Serial and Telnet are unavailable.
+Each tab and SFTP use SSH connections independent of the dashboard. Shells remain open while changing views or pausing monitoring. Terminal and SFTP work on the main server only. Switching hosts, disconnecting or closing the app closes all tabs and may lose unsaved work. Every connection sends a keepalive every 30 seconds, like OpenSSH `ServerAliveInterval 30`, so NAT and firewalls do not drop idle sessions, and a dead link ends the tab within about two minutes instead of hanging. The terminal ignores OSC 8 links and remote clipboard writes (OSC 52). The dashboard samples every second only on the overview or the multi-server view, every 5 seconds on other views and every 15 seconds while minimized. Password login also answers keyboard-interactive prompts that ask only for the password (PAM servers with PasswordAuthentication off); it never answers other questions such as one-time codes. `.ppk` keys, Pageant, PuTTY sessions and PuTTY's host key cache work directly, as do jump hosts, as described under connecting above. Port forwarding is in the **ส่งต่อพอร์ต** tab. MFA/OTP, Serial and Telnet are unavailable.
 
 ### Colors, shell history and editing
 

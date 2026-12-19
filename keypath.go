@@ -20,6 +20,31 @@ func keyRecord(p Profile) (string, error) {
 	return filepath.Join(root, "BluPanelDesktop", "key-paths", fmt.Sprintf("%x", sha256.Sum256([]byte(id)))), nil
 }
 
+// An imported server has no pin yet, so its key file from ~/.ssh/config or
+// PuTTY is kept per address until the first login pins the server.
+func importedKeyRecord(t Target) (string, error) {
+	root, err := os.UserConfigDir()
+	if err != nil || !t.valid() {
+		return "", errors.New("ไม่พบที่ตั้งสำหรับบันทึกโปรไฟล์")
+	}
+	id := fmt.Sprintf("%s\x00%d\x00%s\x00imported", t.Host, t.Port, t.User)
+	return filepath.Join(root, "BluPanelDesktop", "key-paths", fmt.Sprintf("%x", sha256.Sum256([]byte(id)))), nil
+}
+
+func saveImportedKey(t Target, path string) error {
+	name, err := importedKeyRecord(t)
+	if err != nil {
+		return err
+	}
+	return writePrivate(name, []byte(path))
+}
+
+func forgetImportedKey(t Target) {
+	if name, err := importedKeyRecord(t); err == nil {
+		os.Remove(name)
+	}
+}
+
 func saveKeyPath(p Profile, path string) error {
 	name, err := keyRecord(p)
 	if err != nil {
@@ -52,6 +77,10 @@ func writePrivate(name string, data []byte) error {
 
 // ForgetKey removes only BluPanel's reference. Never delete the SSH key itself.
 func (d *Desktop) ForgetKey(p Profile) error {
+	forgetImportedKey(p.Target)
+	if p.Fingerprint == "" {
+		return nil
+	}
 	name, err := keyRecord(p)
 	if err != nil {
 		return err
@@ -70,13 +99,23 @@ func (d *Desktop) SavedKey(p Profile) (string, error) {
 func (d *Desktop) restoreKey(p Profile) (string, error) {
 	d.path = ""
 	d.selected = Profile{}
-	name, err := keyRecord(p)
-	if err != nil {
-		return "", err
+	var b []byte
+	err := os.ErrNotExist
+	if p.Fingerprint != "" {
+		name, e := keyRecord(p)
+		if e != nil {
+			return "", e
+		}
+		b, err = os.ReadFile(name)
 	}
-	b, err := os.ReadFile(name)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		// Until a login remembers a key for this pin, use the imported one.
+		if name, e := importedKeyRecord(p.Target); e == nil {
+			b, err = os.ReadFile(name)
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return "", nil
+		}
 	}
 	if err != nil {
 		return "", errors.New("อ่านตำแหน่งกุญแจที่บันทึกไว้ไม่ได้ กรุณาเลือกไฟล์ใหม่")
@@ -92,8 +131,12 @@ func (d *Desktop) restoreKey(p Profile) (string, error) {
 }
 
 type SavedProfile struct {
-	Target        Target
-	Fingerprint   string
+	Target      Target
+	Fingerprint string // Empty until the first login confirms an imported server.
+	KeyType     string `json:",omitempty"`
+	Jump        Hop    `json:",omitzero"`
+	// Name is the alias from ~/.ssh/config or the PuTTY session name.
+	Name          string   `json:"name,omitempty"`
 	RememberKey   bool     `json:"rememberKey"`
 	PasswordLogin bool     `json:"passwordLogin"`
 	Direct        bool     `json:"direct"`
@@ -140,7 +183,7 @@ func (d *Desktop) SaveProfiles(list []SavedProfile) error {
 		return err
 	}
 	for _, p := range list {
-		if !p.Target.valid() || p.Fingerprint == "" || len(p.Tunnels) > tunnelLimit {
+		if !p.Target.valid() || p.Jump.set() && !p.Jump.Target.valid() || len(p.Tunnels) > tunnelLimit || len(p.Name) > 200 {
 			return errors.New("ข้อมูลโปรไฟล์ไม่ถูกต้อง")
 		}
 		for _, t := range p.Tunnels {

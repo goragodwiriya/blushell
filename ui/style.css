@@ -127,3 +127,21 @@ footer{justify-content:flex-end;margin-top:22px}
 #userDetail dl div{padding:7px 0}
 #none:not(:empty){padding:22px;text-align:center}
 .diskGraph path[id]{stroke-linecap:round}
+.serversHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.serversHead .linkButton{color:#8fb6ff;font-size:12px;padding:2px 4px}
+.item.pending span{opacity:.78}
+.item.pending small{color:#ffd58a}
+.known{display:block;margin-top:6px;font-size:12px;line-height:1.45}
+.known.match{color:#08795e}
+.known.other{color:#b8323d;font-weight:600}
+#importDialog{width:min(620px,92vw)}
+#importList{max-height:min(420px,55vh);overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px}
+.importRow{display:flex!important;gap:10px;align-items:flex-start;margin:0!important;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.importRow:last-child{border-bottom:0}
+.importRow.unusable{cursor:default;color:#7d8ca3}
+.importRow input{margin-top:4px}
+.importTitle{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.importTitle strong{overflow-wrap:anywhere}
+.importSource{font-size:11px;color:#2657c7;background:#eaf1ff;border-radius:9px;padding:0 7px}
+.importRow small{color:var(--muted);overflow-wrap:anywhere}
+.importRow small.importNote{color:#9a5a00}

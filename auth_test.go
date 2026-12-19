@@ -47,7 +47,7 @@ func TestKeyboardInteractivePassword(t *testing.T) {
 				conn.Wait()
 			}
 		}()
-		p := Profile{Target{"127.0.0.1", listener.Addr().(*net.TCPAddr).Port, "test"}, ssh.FingerprintSHA256(signer.PublicKey())}
+		p := Profile{Target: Target{"127.0.0.1", listener.Addr().(*net.TCPAddr).Port, "test"}, Fingerprint: ssh.FingerprintSHA256(signer.PublicKey())}
 		c, _, err := handshake(p, passwordLogin("ephemeral"))
 		if err == nil {
 			c.Close()

@@ -7,6 +7,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,16 +80,42 @@ func TestLocalSSH(t *testing.T) {
 		}
 	}()
 	defer d.Disconnect()
+	known := filepath.Join(t.TempDir(), "known_hosts")
+	defer func(saved func() ([]string, map[string]string)) { knownSources = saved }(knownSources)
+	knownSources = func() ([]string, map[string]string) { return []string{known}, nil }
 	target := Target{"127.0.0.1", port, os.Getenv("BLU_TEST_USER")}
-	fp, err := d.Inspect(target)
-	if err != nil || fp != os.Getenv("BLU_TEST_FP") {
-		t.Fatal(fp, err)
+	key, err := d.Inspect(Profile{Target: target})
+	if err != nil || key.Fingerprint != os.Getenv("BLU_TEST_FP") || key.KeyType != ssh.KeyAlgoED25519 || key.Known != "" {
+		t.Fatal(key, err)
 	}
-	d.selected = Profile{target, "wrong"}
+	fp := key.Fingerprint
+	// OpenSSH's known_hosts confirms the key, or warns that it differs.
+	hostPub, err := os.ReadFile(os.Getenv("BLU_TEST_HOST_PUB"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, _ := ed25519.GenerateKey(nil)
+	otherKey, _ := ssh.NewPublicKey(other)
+	for _, c := range []struct{ line, known string }{
+		{"[127.0.0.1]:" + strconv.Itoa(port) + " " + string(hostPub), "match"},
+		{"[127.0.0.1]:" + strconv.Itoa(port) + " " + string(ssh.MarshalAuthorizedKey(otherKey)), "other"},
+	} {
+		os.WriteFile(known, []byte(c.line), 0o600)
+		if key, err := d.Inspect(Profile{Target: target}); err != nil || key.Known != c.known || key.Source != "~/.ssh/known_hosts" || key.Fingerprint != fp {
+			t.Fatal(c.known, key, err)
+		}
+	}
+	os.Remove(known)
+	d.selected = Profile{Target: target, Fingerprint: "wrong"}
 	if _, err = d.Login(d.selected, true, "", false, "test-only"); !errors.Is(err, changed) {
 		t.Fatal(err)
 	}
-	p := Profile{target, fp}
+	p := Profile{Target: target, Fingerprint: fp, KeyType: key.KeyType}
+	// A pinned key type the server lacks is refused before logging in.
+	d.selected = Profile{Target: target, Fingerprint: fp, KeyType: ssh.KeyAlgoECDSA256}
+	if _, err = d.Login(d.selected, false, "", true, "test-only"); err == nil || !strings.Contains(err.Error(), "ไม่มี Host Key ชนิด "+ssh.KeyAlgoECDSA256) {
+		t.Fatal("pinned key type", err)
+	}
 	d.selected = p
 	if _, err = d.Login(p, true, "", false, ""); !errors.Is(err, locked) {
 		t.Fatal("accepted locked key", err)
@@ -119,6 +146,8 @@ func TestLocalSSH(t *testing.T) {
 	if err = ring.Add(agent.AddedKey{PrivateKey: private}); err != nil {
 		t.Fatal(err)
 	}
+	testJumpHost(t, d, p)
+	d.selected = p
 	v, err := d.Login(p, true, "", false, "")
 	if err != nil || v.Hostname == "" || v.Memory == 0 || v.Disk == 0 {
 		t.Fatal("connect", err)
@@ -209,7 +238,7 @@ func TestKeyReference(t *testing.T) {
 	if err := os.WriteFile(key, []byte("fake key contents"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	p := Profile{Target{"example.com", 22, "admin"}, "pin"}
+	p := Profile{Target: Target{"example.com", 22, "admin"}, Fingerprint: "pin"}
 	if err := saveKeyPath(p, key); err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +248,7 @@ func TestKeyReference(t *testing.T) {
 		t.Fatal("expected only a file path")
 	}
 	d := &Desktop{}
-	for _, other := range []Profile{{p.Target, "new pin"}, {Target{"example.com", 23, "admin"}, "pin"}, {Target{"example.com", 22, "user"}, "pin"}} {
+	for _, other := range []Profile{{Target: p.Target, Fingerprint: "new pin"}, {Target: Target{"example.com", 23, "admin"}, Fingerprint: "pin"}, {Target: Target{"example.com", 22, "user"}, Fingerprint: "pin"}} {
 		if f, err := d.SavedKey(other); f != "" || err != nil {
 			t.Fatal("reused key from another profile")
 		}
@@ -324,7 +353,7 @@ func TestPasswordDirect(t *testing.T) {
 		}
 		done <- nil
 	}()
-	p := Profile{Target{"127.0.0.1", listener.Addr().(*net.TCPAddr).Port, "test"}, ssh.FingerprintSHA256(signer.PublicKey())}
+	p := Profile{Target: Target{"127.0.0.1", listener.Addr().(*net.TCPAddr).Port, "test"}, Fingerprint: ssh.FingerprintSHA256(signer.PublicKey())}
 	d := &Desktop{}
 	defer d.Disconnect()
 	v, err := d.Login(p, true, "ephemeral", true, "")
@@ -337,5 +366,47 @@ func TestPasswordDirect(t *testing.T) {
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The test server is its own jump host: it forwards to its own port.
+func testJumpHost(t *testing.T, d *Desktop, p Profile) {
+	jp := Profile{Target: p.Target, Jump: Hop{Target: p.Target, Fingerprint: p.Fingerprint, KeyType: p.KeyType}}
+	key := d.path
+	defer func() { d.path = key }()
+	if _, err := d.Inspect(jp); err == nil {
+		t.Fatal("inspected through a jump host without logging in")
+	}
+	d.selected = jp
+	via, err := d.InspectVia(jp, "", "")
+	if err != nil || via.Fingerprint != p.Fingerprint || via.KeyType != p.KeyType {
+		t.Fatal("inspect via jump", via, err)
+	}
+	jp.Fingerprint, jp.KeyType = via.Fingerprint, via.KeyType
+	if d.selected != jp {
+		t.Fatal("the key selection did not follow the pin")
+	}
+	v, err := d.Login(jp, false, "", false, "")
+	if err != nil || v.Hostname == "" {
+		t.Fatal("login via jump", err)
+	}
+	if _, err := d.Tick(false, false); err != nil {
+		t.Fatal("tick via jump", err)
+	}
+	id, err := d.OpenShell(80, 24, "", "", false)
+	if err != nil {
+		t.Fatal("shell via jump", err)
+	}
+	if out, err := d.ShellRead(id); err != nil || out == "" {
+		t.Fatal("shell output via jump", err)
+	}
+	d.CloseShell(id)
+	d.Disconnect()
+	d.path = key
+	wrong := jp
+	wrong.Jump.Fingerprint = "wrong"
+	d.selected = wrong
+	if _, err := d.Login(wrong, false, "", true, ""); !errors.Is(err, changed) || !strings.HasPrefix(err.Error(), "Jump host 127.0.0.1: ") {
+		t.Fatal("jump pin", err)
 	}
 }

@@ -65,7 +65,21 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     SaveTerminalText:async(label,text)=>{window.savedText=[label,text];return true;},
     CloseShell:async()=>{},
     ResizeShell:async()=>{},
-    Inspect:async()=>'pin',
+    Inspect:async p=>{
+      window.inspected=[...(window.inspected||[]),p];
+      const [Known,Source]=window.knownFor?.[p.Target.Host]||['',''];
+      return {Fingerprint:p.Target.Host==='bastion.test'?'jump-pin':'pin',KeyType:'ssh-ed25519',Known,Source};
+    },
+    InspectVia:async(p,password,passphrase)=>{window.via=[p,password,passphrase];return {Fingerprint:'pin',KeyType:'ssh-ed25519',Known:'',Source:''};},
+    ImportSources:async()=>[
+      {ID:'ssh:web',Source:'~/.ssh/config',Name:'web',Target:{Host:'web.test',Port:22,User:'deploy'},Jump:{Host:'bastion.test',Port:22,User:'jump'},Key:'id_ed25519',Note:'',Ready:true,Suggest:true},
+      {ID:'ssh:github.com',Source:'~/.ssh/config',Name:'github.com',Target:{Host:'github.com',Port:22,User:'git'},Jump:{Host:'',Port:0,User:''},Key:'id_ed25519',Note:'บัญชี git ของบริการ Git มักไม่มี Shell',Ready:true,Suggest:false},
+      {ID:'putty:old',Source:'PuTTY',Name:'old <b>box</b>',Target:{Host:'old.test',Port:23,User:'u'},Jump:{Host:'',Port:0,User:''},Key:'',Note:'โปรโตคอล telnet ไม่ใช่ SSH',Ready:false,Suggest:false}],
+    ImportHosts:async ids=>{
+      window.importedIDs=ids;
+      return ids.map(id=>id==='ssh:web'?{Target:{Host:'web.test',Port:22,User:'deploy'},Fingerprint:'',Jump:{Target:{Host:'bastion.test',Port:22,User:'jump'},Fingerprint:''},name:'web',rememberKey:true,passwordLogin:false,direct:false,customers:null}
+        :{Target:{Host:'github.com',Port:22,User:'git'},Fingerprint:'',name:'github.com',rememberKey:true,passwordLogin:false,direct:false,customers:null});
+    },
     Profiles:async legacy=>JSON.parse(sessionStorage.getItem('profiles'))||legacy,
     SaveProfiles:async list=>sessionStorage.setItem('profiles',JSON.stringify(list)),
     UploadFiles:async(dir,overwrite)=>{window.transferCalls.push(['files',dir,overwrite]);addBatch({Upload:true,Label:'a.txt',To:dir,Overwrite:overwrite,Files:1,Bytes:2048,Current:'a.txt'});return 1;},
@@ -138,6 +152,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
     SavedKey:async()=>sessionStorage.getItem('key')||'',
     ChooseKey:async()=>'id_test',
     Login:async(p,remember,password,direct,passphrase)=>{
+     window.loginProfile=p;
      // Wails rejects with the Go error text, as a plain string.
      if(window.lockedKey&&!password){
       if(!passphrase)throw 'กุญแจนี้เข้ารหัสอยู่ กรุณาใส่รหัสผ่านของกุญแจ';
@@ -174,6 +189,75 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.$eval('#inventoryTable',n=>n.childElementCount),0);
   assert.equal(await shown('#inventoryReload'),false);
   await page.click('#overview');
+  // Import: Go lists ~/.ssh/config and PuTTY entries; nothing is pinned yet.
+  await page.click('#importOpen');
+  await page.waitForSelector('#importDialog[open]');
+  assert.equal(await page.$$eval('#importList .importRow',r=>r.length),3);
+  assert.deepEqual(await page.$$eval('#importList input',l=>l.map(b=>[b.checked,b.disabled])),[[true,false],[false,false],[false,true]]);
+  assert.equal(await page.$eval('#importApply',n=>n.textContent),'นำเข้า 1 เครื่อง');
+  assert.match(await page.$eval('#importList .importRow',n=>n.textContent),/deploy@web\.test:22 · ผ่าน jump@bastion\.test:22 · กุญแจ id_ed25519/);
+  assert.match(await page.$eval('#importList .importRow:last-child',n=>n.textContent),/old <b>box<\/b>PuTTY.*โปรโตคอล telnet/);
+  assert.equal(await page.$('#importList b'),null);
+  await page.click('#importAll');
+  assert.equal(await page.$eval('#importApply',n=>n.textContent),'นำเข้า 2 เครื่อง');
+  await page.click('#importAll');
+  await page.click('#importForm [type=submit]');
+  assert.equal(await page.$eval('#importError',n=>n.textContent),'เลือกเครื่องที่ต้องการนำเข้า');
+  await page.click('#importList .importRow input');
+  await page.click('#importForm [type=submit]');
+  await page.waitForSelector('#importDialog',{hidden:true});
+  assert.deepEqual(await page.evaluate(()=>window.importedIDs),['ssh:web']);
+  assert.equal(await page.$eval('#servers .item',n=>n.textContent),'webdeploy · 22 · ผ่าน bastion.test · รอยืนยัน Host Key');
+  assert.match(await page.$eval('#notice',n=>n.textContent),/^นำเข้า 1 เครื่องแล้ว/);
+  assert.equal(JSON.parse(await page.evaluate(()=>sessionStorage.profiles))[0].Fingerprint,'');
+  // An imported server behind a jump host: pin the jump host, log in to it to
+  // read the server's key, then confirm and connect.
+  await page.evaluate(()=>window.knownFor={'bastion.test':['match','~/.ssh/known_hosts']});
+  await page.click('#servers .item');
+  await page.waitForSelector('#dialog[open]');
+  assert.equal(await page.$eval('#dialogTitle',n=>n.textContent),'ยืนยันเครื่องที่นำเข้า');
+  assert.equal(await page.$eval('#jump',n=>n.value),'jump@bastion.test:22');
+  await page.click('#next');
+  await page.waitForSelector('#jumpPrint',{visible:true});
+  assert.deepEqual(await page.evaluate(()=>window.inspected.at(-1)),{Target:{Host:'bastion.test',Port:22,User:'jump'}});
+  assert.equal(await page.$eval('#jumpKnown',n=>n.textContent),'✓ ตรงกับ Host Key ที่เครื่องนี้เชื่อถือใน ~/.ssh/known_hosts');
+  assert.equal(await page.$eval('#fingerprint',n=>n.textContent),'อ่านได้หลังยืนยันตัวตนกับ Jump host');
+  assert.equal(await shown('#confirmRow'),false);
+  assert.equal(await page.$eval('#next',n=>n.textContent),'ตรวจสอบผ่าน Jump host');
+  await page.click('#choose');
+  await page.click('#next');
+  await page.waitForFunction(()=>document.getElementById('fingerprint').textContent==='pin');
+  assert.deepEqual(await page.evaluate(()=>window.via),[{Target:{Host:'web.test',User:'deploy',Port:22},Fingerprint:'',KeyType:'',Jump:{Target:{Host:'bastion.test',Port:22,User:'jump'},Fingerprint:'jump-pin',KeyType:'ssh-ed25519'}},'','']);
+  assert.equal(await shown('#confirmRow'),true);
+  assert.equal(await page.$eval('#next',n=>n.textContent),'เชื่อมต่อ');
+  await page.click('#next');
+  assert.equal(await page.$eval('#dialog',n=>n.open),true);
+  await page.click('#confirmed');
+  await page.click('#next');
+  await page.waitForSelector('#dialog',{hidden:true});
+  assert.deepEqual(await page.evaluate(()=>window.loginProfile),{Target:{Host:'web.test',User:'deploy',Port:22},Fingerprint:'pin',KeyType:'ssh-ed25519',Jump:{Target:{Host:'bastion.test',Port:22,User:'jump'},Fingerprint:'jump-pin',KeyType:'ssh-ed25519'}});
+  const stored=JSON.parse(await page.evaluate(()=>sessionStorage.profiles));
+  assert.equal(stored.length,1);
+  assert.deepEqual([stored[0].name,stored[0].Fingerprint,stored[0].KeyType,stored[0].Jump.Fingerprint],['web','pin','ssh-ed25519','jump-pin']);
+  assert.equal(await page.$eval('#servers .item',n=>n.textContent),'webdeploy · 22 · ผ่าน bastion.test');
+  await page.click('#disconnect');
+  await page.waitForFunction(()=>!current&&!busy);
+  // A known_hosts conflict is spelled out, and the box must be ticked.
+  await page.evaluate(()=>window.knownFor={'other.test':['other','PuTTY']});
+  await page.click('#add');
+  await page.type('#address','other.test');
+  await page.type('#user','user');
+  await page.click('#next');
+  await page.waitForSelector('#known',{visible:true});
+  assert.match(await page.$eval('#known',n=>n.textContent),/^PuTTY บันทึก Host Key อื่นไว้สำหรับที่อยู่นี้/);
+  assert.equal(await page.$eval('#known',n=>n.className),'known other');
+  assert.equal(await page.$eval('#confirmed',n=>n.required),true);
+  await page.click('#cancel');
+  await page.click('#servers .more');
+  await page.click('#remove');
+  await page.click('#apply');
+  await page.waitForSelector('#noServers',{visible:true});
+  await page.evaluate(()=>{window.ticks=0;window.knownFor={};window.inspected=[];});
   await page.click('#add');
   await page.type('#address','node.test');
   await page.type('#user','user');
@@ -945,6 +1029,6 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#checkTools');
   assert.equal(await page.evaluate(()=>window.probes),1);
   assert.deepEqual(errors,[]);
-  console.log('No sample profile, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
+  console.log('No sample profile, import, jump host, known_hosts, terminal search, zoom, save and reconnect, key passphrase prompt, port forwarding, transfer queue, log viewer, server health, database manager, multi-server monitoring, back/forward, nested dialogs, hosting, SSH tools, previews, terminal tabs, SFTP, editor review, restore, password/direct login, accounts, UI profile reuse, live sampling, pause, resume, opt-out and removal passed');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

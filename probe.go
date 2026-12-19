@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -28,7 +29,29 @@ type Target struct {
 type Profile struct {
 	Target      Target
 	Fingerprint string
+	// KeyType is the type of the pinned host key, such as ssh-ed25519. A
+	// server holds keys of several types; asking for this one keeps the pin
+	// stable. Empty in profiles saved before 0.19, which keep the library's
+	// default preference and so the key they were pinned with.
+	KeyType string `json:",omitempty"`
+	// Jump, when set, is the server this one is reached through, like
+	// OpenSSH ProxyJump. It is pinned like any server and logged in to with
+	// the same credential.
+	Jump Hop `json:",omitzero"`
 }
+
+// Hop is a jump host. One hop only: a hop has no jump of its own.
+type Hop struct {
+	Target      Target
+	Fingerprint string
+	KeyType     string `json:",omitempty"`
+}
+
+func (h Hop) set() bool { return h.Target != Target{} }
+func (h Hop) profile() Profile {
+	return Profile{Target: h.Target, Fingerprint: h.Fingerprint, KeyType: h.KeyType}
+}
+
 type Service struct{ Name, State, Detail string }
 type Snapshot struct {
 	Warning                            string
@@ -82,20 +105,19 @@ func handshake(p Profile, auth credential) (*transport, string, error) {
 
 func handshakeContext(ctx context.Context, p Profile, auth credential) (*transport, string, error) {
 	t := p.Target
-	if !t.valid() {
+	if !t.valid() || p.Jump.set() && !p.Jump.Target.valid() {
 		return nil, "", errors.New("ตรวจสอบชื่อเครื่อง พอร์ต และชื่อผู้ใช้")
 	}
 	addr := net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
-	dialer := net.Dialer{Timeout: 6 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	conn, err := dial(ctx, p, auth)
 	if err != nil {
-		return nil, "", errors.New("ติดต่อ SSH ไม่ได้ ตรวจสอบที่อยู่ พอร์ต และเครือข่าย")
+		return nil, "", err
 	}
 	stopCancel := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stopCancel()
 	conn.SetDeadline(time.Now().Add(15 * time.Second))
 	var seen string
-	config := &ssh.ClientConfig{User: t.User, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
+	config := &ssh.ClientConfig{User: t.User, HostKeyAlgorithms: keyAlgorithms(p.KeyType), HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		seen = ssh.FingerprintSHA256(k)
 		if auth == nil || seen != p.Fingerprint {
 			return changed
@@ -111,6 +133,9 @@ func handshakeContext(ctx context.Context, p Profile, auth credential) (*transpo
 		if errors.Is(err, locked) {
 			return nil, "", locked
 		}
+		if seen == "" && p.KeyType != "" && strings.Contains(err.Error(), "no common algorithm for host key") {
+			return nil, "", fmt.Errorf("เครื่องนี้ไม่มี Host Key ชนิด %s ที่ยืนยันไว้แล้ว อาจเปลี่ยนเครื่องหรือถูกดักกลางทาง โปรดตรวจสอบกับผู้ดูแล", p.KeyType)
+		}
 		if seen == "" {
 			return nil, "", errors.New("เจรจา SSH ไม่สำเร็จ ตรวจสอบพอร์ตและการรองรับ SSH")
 		}
@@ -125,6 +150,91 @@ func handshakeContext(ctx context.Context, p Profile, auth credential) (*transpo
 	t2 := &transport{ssh.NewClient(c, ch, requests), conn}
 	go t2.keepAlive(keepAliveEvery, keepAliveWait)
 	return t2, seen, nil
+}
+
+// keyAlgorithms restricts negotiation to the algorithms of a pinned key
+// type. Nil keeps the library default.
+func keyAlgorithms(keyType string) []string {
+	switch keyType {
+	case "":
+		return nil
+	case ssh.KeyAlgoRSA:
+		return []string{ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSA}
+	case ssh.CertAlgoRSAv01:
+		return []string{ssh.CertAlgoRSASHA256v01, ssh.CertAlgoRSASHA512v01, ssh.CertAlgoRSAv01}
+	}
+	return []string{keyType}
+}
+
+// dial opens the byte stream to p's server: a TCP connection, or a channel
+// forwarded by its jump host, which is logged in to with auth and checked
+// against its own pin first.
+func dial(ctx context.Context, p Profile, auth credential) (net.Conn, error) {
+	addr := net.JoinHostPort(p.Target.Host, strconv.Itoa(p.Target.Port))
+	if !p.Jump.set() {
+		dialer := net.Dialer{Timeout: 6 * time.Second}
+		conn, err := dialer.DialContext(ctx, "tcp", addr)
+		if err != nil {
+			return nil, errors.New("ติดต่อ SSH ไม่ได้ ตรวจสอบที่อยู่ พอร์ต และเครือข่าย")
+		}
+		return conn, nil
+	}
+	name := "Jump host " + p.Jump.Target.Host
+	if auth == nil || p.Jump.Fingerprint == "" {
+		return nil, errors.New("ยืนยัน Host Key และวิธียืนยันตัวตนของ " + name + " ก่อน")
+	}
+	jump, _, err := handshakeContext(ctx, p.Jump.profile(), auth)
+	if err != nil {
+		if errors.Is(err, locked) || errors.Is(err, wrongPassphrase) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%s: %w", name, err)
+	}
+	// The channel open has no timeout of its own; the link's deadline bounds it.
+	conn, err := jump.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		jump.Close()
+		return nil, fmt.Errorf("%s ส่งต่อไปยัง %s ไม่ได้ ตรวจสอบ AllowTcpForwarding และ PermitOpen ของ Jump host", name, addr)
+	}
+	jump.netConn.SetDeadline(time.Time{})
+	return &jumpConn{Conn: conn, jump: jump}, nil
+}
+
+// jumpConn is a connection forwarded by a jump host. SSH channels have no
+// deadlines, so a passed deadline closes the connection instead. Callers use
+// deadlines only as watchdogs and drop a connection that missed one, which a
+// real timeout would break anyway: an SSH stream cannot resume mid-packet.
+type jumpConn struct {
+	net.Conn
+	jump        *transport
+	mu          sync.Mutex
+	read, write *time.Timer
+}
+
+func (c *jumpConn) Close() error {
+	c.SetDeadline(time.Time{})
+	err := c.Conn.Close()
+	if c.jump != nil {
+		c.jump.Close()
+	}
+	return err
+}
+func (c *jumpConn) SetDeadline(t time.Time) error {
+	c.SetReadDeadline(t)
+	return c.SetWriteDeadline(t)
+}
+func (c *jumpConn) SetReadDeadline(t time.Time) error  { c.arm(&c.read, t); return nil }
+func (c *jumpConn) SetWriteDeadline(t time.Time) error { c.arm(&c.write, t); return nil }
+func (c *jumpConn) arm(timer **time.Timer, t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if *timer != nil {
+		(*timer).Stop()
+		*timer = nil
+	}
+	if !t.IsZero() {
+		*timer = time.AfterFunc(time.Until(t), func() { c.Close() })
+	}
 }
 
 // Like OpenSSH's ServerAliveInterval 30 and ServerAliveCountMax 3: idle

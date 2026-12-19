@@ -11,7 +11,7 @@ import (
 func TestWatchLifecycle(t *testing.T) {
 	d := &Desktop{}
 	defer d.Disconnect()
-	p := Profile{Target{"example.org", 22, "user"}, "pin"}
+	p := Profile{Target: Target{"example.org", 22, "user"}, Fingerprint: "pin"}
 	if _, err := d.StartWatch(1, Profile{Target: p.Target}, "test", ""); err == nil {
 		t.Fatal("empty pin")
 	}
@@ -58,7 +58,7 @@ func TestCancelWatchHandshake(t *testing.T) {
 	defer l.Close()
 	d := &Desktop{}
 	defer d.Disconnect()
-	p := Profile{Target{"127.0.0.1", l.Addr().(*net.TCPAddr).Port, "test"}, "pin"}
+	p := Profile{Target: Target{"127.0.0.1", l.Addr().(*net.TCPAddr).Port, "test"}, Fingerprint: "pin"}
 	done := make(chan error, 1)
 	go func() { _, err := d.StartWatch(1, p, "fixture", ""); done <- err }()
 	l.(*net.TCPListener).SetDeadline(time.Now().Add(3 * time.Second))

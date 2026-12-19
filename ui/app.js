@@ -5,6 +5,8 @@ const api = window.go?.main?.Desktop;
 const idle=()=>({Services:[],Systemd:false});
 const idleText='เลือกเครื่องที่บันทึกไว้ทางซ้าย หรือเพิ่มเซิร์ฟเวอร์ใหม่';
 let current=null, data=idle(), filter='all', draft=null, busy=false, picked=false;
+// The profile the connect dialog was opened for, and the host keys it read.
+let formProfile=null, trustKeys={};
 const storage='blu-ssh-profiles-v1';
 let profiles=[];
 async function loadProfiles(){
@@ -42,7 +44,12 @@ function sidebar(){
   for(const p of profiles){
     const b=$('serverItem').content.firstElementChild.cloneNode(true);
     b.classList.toggle('selected',current===p);
-    b.querySelector('span').replaceChildren(p.Target.Host,element('small',p.Target.User+' · '+p.Target.Port));
+    const facts=[p.Target.User+' · '+p.Target.Port];
+    if(p.Jump?.Target?.Host)facts.push('ผ่าน '+p.Jump.Target.Host);
+    if(!p.Fingerprint)facts.push('รอยืนยัน Host Key');
+    b.querySelector('span').replaceChildren(p.name||p.Target.Host,element('small',facts.join(' · ')));
+    if(p.name)b.title=address(p.Target);
+    b.classList.toggle('pending',!p.Fingerprint);
     b.onclick=()=>openForm(p,true);
     const menu=element('button','•••','more');
     menu.setAttribute('aria-label','จัดการ '+address(p.Target));menu.title='เปลี่ยนกุญแจหรือลบโปรไฟล์';
@@ -114,18 +121,46 @@ function readings(){
   updateFleetMain();
   $('stamp').textContent='อ่านล่าสุด '+mainReadingTime.toLocaleTimeString('th-TH');
 }
+// Jump host field: [user@]host[:port], the user defaulting to the server's.
+function parseJump(text,user){
+  text=text.trim();
+  if(!text)return null;
+  const m=/^(?:([^@\s]+)@)?(\[[0-9a-fA-F:.]+\]|[^\s:@\[\]]+)(?::(\d{1,5}))?$/.exec(text);
+  if(!m)throw Error('Jump host ต้องอยู่ในรูป ผู้ใช้@ชื่อเครื่อง:พอร์ต');
+  return {Host:m[2].replace(/^\[|\]$/g,'').toLowerCase(),Port:Number(m[3]||22),User:m[1]||user};
+}
+function hasJump(p){return !!p?.Jump?.Target?.Host;}
+function showKnown(id,key){
+  const known=$(id);
+  known.className='known '+(key?.Known||'');
+  known.hidden=!key?.Known;
+  known.textContent=key?.Known==='match'?'✓ ตรงกับ Host Key ที่เครื่องนี้เชื่อถือใน '+key.Source:
+    key?.Known==='other'?key.Source+' บันทึก Host Key อื่นไว้สำหรับที่อยู่นี้ เครื่องอาจถูกติดตั้งใหม่หรือมีผู้ดักกลางทาง ตรวจกับผู้ดูแลก่อนยืนยัน':'';
+}
+// Keys trusted before, in known_hosts or PuTTY, need no second confirmation.
 function showTrust(saved){
+  const jump=hasJump(draft),waiting=jump&&!draft.Fingerprint;
   $('target').disabled=true;
   $('trust').hidden=false;updateAuth();
-  $('fingerprint').textContent=draft.Fingerprint;
-  $('confirmed').required=!saved;
-  $('confirmRow').hidden=saved;
-  $('next').textContent='เชื่อมต่อ';
+  $('jumpPrint').hidden=!jump;
+  if(jump){
+    $('jumpAddress').textContent=address(draft.Jump.Target);
+    $('jumpFingerprint').textContent=draft.Jump.Fingerprint;
+  }
+  $('fingerprint').textContent=waiting?'อ่านได้หลังยืนยันตัวตนกับ Jump host':draft.Fingerprint;
+  showKnown('jumpKnown',saved?null:trustKeys.jump);showKnown('known',saved||waiting?null:trustKeys.target);
+  const trusted=[jump&&trustKeys.jump,!waiting&&trustKeys.target].filter(k=>k!==false).every(k=>k?.Known==='match');
+  $('confirmed').required=!saved&&!trusted;
+  $('confirmRow').hidden=saved||trusted;
+  $('next').textContent=nextLabel();
 }
-async function restoreKey(p){
+function nextLabel(){
+  return !draft?'ตรวจสอบ SSH':hasJump(draft)&&!draft.Fingerprint?'ตรวจสอบผ่าน Jump host':'เชื่อมต่อ';
+}
+async function restoreKey(p,profile=p){
   $('rememberKey').checked=p.rememberKey!==false;
   if(p.passwordLogin)return;
-  const file=await api.SavedKey(p);
+  const file=await api.SavedKey(profile);
   if(file){
     picked=true;
     $('file').textContent=file+' · เปลี่ยนไฟล์';
@@ -134,17 +169,22 @@ async function restoreKey(p){
 function openForm(p,quick=false){
   if(busy)return;
   $('connect').reset();$('error').textContent='';$('file').textContent='เลือกไฟล์ Private Key';
-  picked=false;draft=p||null;$('rememberKeyRow').hidden=false;hidePassphrase();
-  $('dialogTitle').textContent=p?'เชื่อมต่อเซิร์ฟเวอร์':'เพิ่มเซิร์ฟเวอร์';
+  // An imported server has no pin yet: it goes through the new-server steps.
+  const pending=p&&!p.Fingerprint;
+  formProfile=p||null;trustKeys={};
+  picked=false;draft=pending?null:p||null;$('rememberKeyRow').hidden=false;hidePassphrase();
+  $('dialogTitle').textContent=pending?'ยืนยันเครื่องที่นำเข้า':p?'เชื่อมต่อเซิร์ฟเวอร์':'เพิ่มเซิร์ฟเวอร์';
   $('target').disabled=false;$('confirmed').required=false;
   $('trust').hidden=true;$('remove').hidden=!p;$('rememberRow').hidden=!!p;
+  $('jumpPrint').hidden=true;
   $('next').textContent='ตรวจสอบ SSH';
   if(p){
     $('method').value=p.passwordLogin?'password':'key';$('direct').checked=!!p.direct;
     $('address').value=p.Target.Host;$('user').value=p.Target.User;$('port').value=p.Target.Port;
-    showTrust(true);
+    $('jump').value=hasJump(p)?address(p.Jump.Target):'';
+    if(!pending)showTrust(true);
   }
-  if(!p){$('dialog').showModal();return;}
+  if(!p||pending){$('dialog').showModal();return;}
   run(async()=>{
     try{
       await restoreKey(p);
@@ -161,7 +201,7 @@ function lock(value){
   busy=value;
   document.querySelectorAll('button').forEach(b=>b.disabled=value);
   updateArrows();
-  $('next').textContent=value?'กำลังตรวจสอบ…':draft?'เชื่อมต่อ':'ตรวจสอบ SSH';
+  $('next').textContent=value?'กำลังตรวจสอบ…':nextLabel();
 }
 async function run(action,modal=false){
   if(busy)return;
@@ -179,19 +219,46 @@ $('connect').onsubmit=e=>{
   run(async()=>{
     if(!draft){
       const t={Host:$('address').value.trim().toLowerCase(),User:$('user').value.trim(),Port:Number($('port').value)};
-      const existing=profiles.find(p=>p.Target.Host===t.Host&&p.Target.Port===t.Port);
+      const j=parseJump($('jump').value,t.User);
+      // A pinned profile for the address is compared with, by its key type.
+      const pinned=h=>profiles.find(p=>p.Fingerprint&&p.Target.Host===h.Host&&p.Target.Port===h.Port);
+      const existing=pinned(t);
       $('target').disabled=true;
-      let fp;
-      try {fp=await api.Inspect(t);
-        if(existing&&existing.Fingerprint!==fp)throw Error('ลายนิ้วมือของเครื่องนี้เปลี่ยนไป โปรดตรวจสอบกับผู้ดูแล');
+      try{
+        if(j){
+          const hop=pinned(j);
+          trustKeys={jump:await api.Inspect(hop?{Target:j,Fingerprint:hop.Fingerprint,KeyType:hop.KeyType||''}:{Target:j})};
+          if(hop&&hop.Fingerprint!==trustKeys.jump.Fingerprint)throw Error('ลายนิ้วมือของ Jump host เปลี่ยนไป โปรดตรวจสอบกับผู้ดูแล');
+          draft={Target:t,Fingerprint:'',KeyType:existing?.KeyType||'',Jump:{Target:j,Fingerprint:trustKeys.jump.Fingerprint,KeyType:trustKeys.jump.KeyType}};
+        }else{
+          trustKeys={target:await api.Inspect(existing?{Target:t,Fingerprint:existing.Fingerprint,KeyType:existing.KeyType||''}:{Target:t})};
+          if(existing&&existing.Fingerprint!==trustKeys.target.Fingerprint)throw Error('ลายนิ้วมือของเครื่องนี้เปลี่ยนไป โปรดตรวจสอบกับผู้ดูแล');
+          draft={Target:t,Fingerprint:trustKeys.target.Fingerprint,KeyType:trustKeys.target.KeyType};
+        }
       }catch(err){$('target').disabled=false;throw err;}
-      draft={Target:t,Fingerprint:fp};
-      showTrust(!!existing);
+      showTrust(!!existing&&!j);
       const saved=profiles.find(p=>address(p.Target)===address(t));
-      if(saved){$('method').value=saved.passwordLogin?'password':'key';updateAuth();await restoreKey(saved);}
+      if(saved){$('method').value=saved.passwordLogin?'password':'key';updateAuth();await restoreKey(saved,draft);}
       return;
     }
     if(!picked&&$('method').value==='key')throw Error('กรุณาเลือกไฟล์ Private Key');
+    if(hasJump(draft)&&!draft.Fingerprint){
+      // Log in to the jump host to read the server's key; the dialog keeps
+      // the password or passphrase for the login that follows.
+      const password=$('method').value==='password'?$('password').value:'',passphrase=password?'':$('passphrase').value;
+      if($('method').value==='password'&&!password)throw Error('กรุณากรอกรหัสผ่าน SSH');
+      const existing=profiles.find(p=>p.Fingerprint&&p.Target.Host===draft.Target.Host&&p.Target.Port===draft.Target.Port);
+      try{trustKeys.target=await api.InspectVia(draft,password,passphrase);}
+      catch(err){
+        if(!password&&keyErrors.includes(String(err?.message||err)))askPassphrase();
+        throw err;
+      }
+      if(existing&&existing.Fingerprint!==trustKeys.target.Fingerprint)throw Error('ลายนิ้วมือของเครื่องนี้เปลี่ยนไป โปรดตรวจสอบกับผู้ดูแล');
+      draft={...draft,Fingerprint:trustKeys.target.Fingerprint,KeyType:trustKeys.target.KeyType};
+      $('confirmed').checked=false;
+      showTrust(false);
+      return;
+    }
     await connect();
   },true);
 };
@@ -223,8 +290,10 @@ async function connect(){
   clearWorkspace();
   stopLoop();
   data=snapshot;
-  const match=profiles.find(p=>p.Fingerprint===draft.Fingerprint&&address(p.Target)===address(draft.Target));
-  current={Target:draft.Target,Fingerprint:draft.Fingerprint,rememberKey,passwordLogin,direct,customers:match?.customers||[],tunnels:match?.tunnels||[]};
+  const match=profiles.find(p=>(!p.Fingerprint||p.Fingerprint===draft.Fingerprint)&&address(p.Target)===address(draft.Target));
+  current={Target:draft.Target,Fingerprint:draft.Fingerprint,KeyType:draft.KeyType||'',rememberKey,passwordLogin,direct,customers:match?.customers||[],tunnels:match?.tunnels||[]};
+  if(hasJump(draft))current.Jump=draft.Jump;
+  if(match?.name)current.name=match.name;
   if(remember){
     profiles=profiles.filter(p=>address(p.Target)!==address(current.Target));
     profiles.unshift(current);
@@ -257,7 +326,7 @@ $('choose').onclick=()=>run(async()=>{
   if(file){picked=true;$('file').textContent=file;hidePassphrase();}
 },true);
 $('dialog').oncancel=e=>{if(busy)e.preventDefault();};
-$('dialog').onclose=()=>{draft=null;$('password').value=$('passphrase').value='';};
+$('dialog').onclose=()=>{draft=formProfile=null;trustKeys={};$('password').value=$('passphrase').value='';};
 $('cancel').onclick=()=>$('dialog').close();
 $('add').onclick=()=>openForm();
 $('pause').onclick=()=>run(async()=>{
@@ -281,13 +350,15 @@ async function disconnect(){
 }
 $('disconnect').onclick=()=>run(disconnect);
 $('welcomeAdd').onclick=()=>openForm();
+wireImport();
 $('welcomeTools').onclick=()=>$('toolTab').click();
 $('welcomeHosting').onclick=()=>$('hostingTab').click();
 $('remove').onclick=()=>run(async()=>{
-  if(!await ask('ลบโปรไฟล์',address(draft.Target)+' · ไฟล์กุญแจต้นฉบับจะยังอยู่','ลบโปรไฟล์'))return;
-  if(current&&address(current.Target)===address(draft.Target)&&!await disconnect())return;
-  await api.ForgetKey(draft);
-  profiles=profiles.filter(p=>p!==draft);await save();sidebar();$('dialog').close();
+  const p=formProfile;
+  if(!p||!await ask('ลบโปรไฟล์',address(p.Target)+' · ไฟล์กุญแจต้นฉบับจะยังอยู่','ลบโปรไฟล์'))return;
+  if(current&&address(current.Target)===address(p.Target)&&!await disconnect())return;
+  await api.ForgetKey(p);
+  profiles=profiles.filter(x=>x!==p);await save();sidebar();$('dialog').close();
 },true);
 $('query').oninput=services;
 for(const b of document.querySelectorAll('[data-state]'))b.onclick=()=>{if(filter!==b.dataset.state)saveView();filter=b.dataset.state;services();};

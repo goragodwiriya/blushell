@@ -27,12 +27,8 @@ type Desktop struct {
 	tunnels   tunnelSession
 	transfers transferQueue
 	dropped   droppedFiles
+	imports   importSet
 	epoch     uint64 // Changes on every login reset; stale log transports are refused.
-}
-
-func (d *Desktop) Inspect(t Target) (string, error) {
-	_, fp, err := handshake(Profile{Target: t}, nil)
-	return fp, err
 }
 
 // Only the OS file chooser supplies a filename. The webview gets the basename.
@@ -146,29 +142,14 @@ func loadPPK(data []byte, passphrase string) (ssh.Signer, error) {
 func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bool, passphrase string) (Snapshot, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	var auth credential
-	if password != "" {
-		auth = passwordLogin(password)
-		rememberPath = false
-	} else {
-		if d.selected != p || d.path == "" {
-			file, err := d.restoreKey(p)
-			if err != nil {
-				return Snapshot{}, err
-			}
-			if file == "" {
-				return Snapshot{}, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
-			}
-		}
-		key, err := loadKey(d.path, passphrase)
-		if err != nil {
-			return Snapshot{}, err
-		}
-		auth = keyLogin(key)
-	}
-	if p.Fingerprint == "" {
+	if p.Fingerprint == "" || p.Jump.set() && p.Jump.Fingerprint == "" {
 		return Snapshot{}, errors.New("กรุณายืนยัน Host Key")
 	}
+	auth, err := d.credential(p, password, passphrase)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	rememberPath = rememberPath && password == ""
 	c, _, err := handshake(p, auth)
 	if err != nil {
 		return Snapshot{}, err
@@ -181,8 +162,12 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 			return Snapshot{}, errors.New("SSH เข้าสู่ระบบได้ แต่อ่านข้อมูล Linux ไม่สำเร็จ เลือกเปิด Terminal โดยตรงแล้วลองใหม่")
 		}
 	}
-	if rememberPath && saveKeyPath(p, d.path) != nil {
-		v.Warning = "เชื่อมต่อได้ แต่บันทึกตำแหน่งไฟล์ไม่ได้"
+	if rememberPath {
+		if saveKeyPath(p, d.path) != nil {
+			v.Warning = "เชื่อมต่อได้ แต่บันทึกตำแหน่งไฟล์ไม่ได้"
+		} else {
+			forgetImportedKey(p.Target)
+		}
 	}
 	d.reset()
 	d.auth = auth
@@ -195,6 +180,28 @@ func (d *Desktop) Login(p Profile, rememberPath bool, password string, direct bo
 		d.live = &monitor{conn: c}
 	}
 	return v, nil
+}
+
+// credential builds a login from the dialog: the password, or the key file
+// selected or remembered for p, unlocked with passphrase. Caller holds d.mu.
+func (d *Desktop) credential(p Profile, password, passphrase string) (credential, error) {
+	if password != "" {
+		return passwordLogin(password), nil
+	}
+	if d.selected != p || d.path == "" {
+		file, err := d.restoreKey(p)
+		if err != nil {
+			return nil, err
+		}
+		if file == "" {
+			return nil, errors.New("กรุณาเลือกกุญแจของเครื่องนี้")
+		}
+	}
+	key, err := loadKey(d.path, passphrase)
+	if err != nil {
+		return nil, err
+	}
+	return keyLogin(key), nil
 }
 
 func (d *Desktop) reset() {

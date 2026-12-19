@@ -11,6 +11,7 @@ export BLU_TEST_ECHO="$(python3 -c 'import socket; s=socket.socket(); s.bind(("1
 ssh-keygen -q -t ed25519 -N '' -f "$dir/host"
 ssh-keygen -q -t ed25519 -N test-only -f "$BLU_TEST_KEY"
 export BLU_TEST_FP="$(ssh-keygen -lf "$dir/host.pub" | cut -d ' ' -f2)"
+export BLU_TEST_HOST_PUB="$dir/host.pub"
 # The same client key as a PuTTY v3 file, when PuTTYgen is installed.
 if command -v puttygen >/dev/null; then
   printf test-only > "$dir/pass"
@@ -30,9 +31,10 @@ KbdInteractiveAuthentication no
 PermitTTY yes
 SetEnv HISTFILE=/dev/null
 Subsystem sftp internal-sftp
-# TCP forwarding only, and only to the test's echo port; no agent, X11 or socket forwarding.
+# TCP forwarding only, to the test's echo port and to itself as a jump host;
+# no agent, X11 or socket forwarding.
 AllowTcpForwarding yes
-PermitOpen 127.0.0.1:$BLU_TEST_ECHO
+PermitOpen 127.0.0.1:$BLU_TEST_ECHO 127.0.0.1:$BLU_TEST_PORT
 AllowAgentForwarding no
 AllowStreamLocalForwarding no
 X11Forwarding no
