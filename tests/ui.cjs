@@ -77,6 +77,11 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       }
       window.fileReads=(window.fileReads||0)+1;
       if(dir==='/missing')throw Error('missing directory');
+      if(dir==='/sort')return {Path:'/sort',Entries:[
+        {Name:'b.txt',Regular:true,Mode:'-rw-r--r--',Size:300,Modified:30},
+        {Name:'a.txt',Regular:true,Mode:'-rw-r--r--',Size:1200,Modified:10},
+        {Name:'z',Directory:true,Mode:'drwxr-xr-x',Size:4096,Modified:20},
+        {Name:'y',Directory:true,Mode:'drwxr-xr-x',Size:4096,Modified:40}]};
       if(dir==='/big')return {Path:'/big',Total:30000,Entries:Array.from({length:2500},(_,i)=>({Name:'sess_'+i,Regular:true,Mode:'-rw-------',Size:1,Modified:1}))};
       return {Path:dir||'/home/user',Entries:[
         {Name:'<b>test</b>',Regular:true,Mode:'-rw-------',Size:512,Modified:1},
@@ -901,6 +906,32 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   await page.click('#fileRows .moreRows button');
   assert.equal(await page.$$eval('#fileRows tr',r=>r.length),2500);
   assert.equal(await page.$eval('#fileRows tr:last-child',r=>r.textContent.includes('sess_2499')),true);
+  await page.click('#navBack');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/home/user/folder'&&!busy);
+  // A heading sorts the table, again reverses it; folders stay first, and
+  // the order holds when another folder is drawn.
+  await page.evaluate(()=>document.getElementById('location').value='/sort');
+  await page.click('#goDir');
+  await page.waitForFunction(()=>document.getElementById('location').value==='/sort'&&!busy);
+  const fileNames=()=>page.$$eval('#fileRows tr td:nth-child(2)',l=>l.map(n=>n.textContent.replace(/^[▰↗] /,'')));
+  const heading=label=>page.$$eval('.fileTable thead th',(l,label)=>l.find(n=>n.textContent===label).click(),label);
+  assert.deepEqual(await fileNames(),['b.txt','a.txt','z','y']);
+  await heading('ชื่อไฟล์');
+  assert.deepEqual(await fileNames(),['y','z','a.txt','b.txt']);
+  assert.equal(await page.$eval('.fileTable thead th:nth-child(2)',n=>n.dataset.sort),'▲');
+  await heading('ชื่อไฟล์');
+  assert.deepEqual(await fileNames(),['z','y','b.txt','a.txt']);
+  await heading('ขนาด');
+  assert.deepEqual(await fileNames(),['z','y','b.txt','a.txt']);
+  await heading('ขนาด');
+  assert.deepEqual(await fileNames(),['z','y','a.txt','b.txt']);
+  await heading('แก้ไขล่าสุด');
+  assert.deepEqual(await fileNames(),['z','y','a.txt','b.txt']);
+  assert.equal(await page.$eval('.fileTable thead th:nth-child(2)',n=>n.dataset.sort),undefined);
+  await page.click('#refresh');
+  await page.waitForFunction(()=>!busy);
+  await page.waitForFunction(()=>[...document.querySelectorAll('#fileRows tr td:nth-child(2)')].map(n=>n.textContent).join()==='▰ z,▰ y,a.txt,b.txt');
+  await page.evaluate(()=>{tableSorts.clear();});
   await page.click('#navBack');
   await page.waitForFunction(()=>document.getElementById('location').value==='/home/user/folder'&&!busy);
   // Transfer queue: select rows to download, upload with a one-shot overwrite,

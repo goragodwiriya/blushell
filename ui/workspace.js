@@ -284,7 +284,11 @@ function renderFolder(folder,shown=1000){
     const controls=element('td');
     controls.append(linkButton('จัดการ',()=>fileActions(entry,file)));
     if(entry.Regular)controls.append(linkButton('แก้ไข',()=>openEditor(file)));
-    tr.append(pick,cell,element('td',size),element('td',entry.Mode),element('td',new Date(entry.Modified*1000).toLocaleString('th-TH')),controls);
+    // Folders stay above files whichever column sorts the table.
+    tr.dataset.group=entry.Directory?'0':'1';
+    const sizeCell=element('td',size),when=element('td',new Date(entry.Modified*1000).toLocaleString('th-TH'));
+    sizeCell.dataset.sort=entry.Directory?'':String(entry.Size);when.dataset.sort=String(entry.Modified);
+    tr.append(pick,cell,sizeCell,element('td',entry.Mode),when,controls);
     $('fileRows').append(tr);
   }
   if(folder.Entries.length>shown){
