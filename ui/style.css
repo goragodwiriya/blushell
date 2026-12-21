@@ -148,3 +148,7 @@ footer{justify-content:flex-end;margin-top:22px}
 .importSource{font-size:11px;color:#2657c7;background:#eaf1ff;border-radius:9px;padding:0 7px}
 .importRow small{color:var(--muted);overflow-wrap:anywhere}
 .importRow small.importNote{color:#9a5a00}
+/* Headings sort their table (tablesort.js). */
+table:not(.noSort) thead th:not(.pick):not(:empty){cursor:pointer;user-select:none}
+table:not(.noSort) thead th:not(.pick):not(:empty):hover{color:var(--blue)}
+thead th[data-sort]::after{content:" " attr(data-sort);color:var(--blue)}
