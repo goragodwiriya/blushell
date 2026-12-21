@@ -1,5 +1,5 @@
 'use strict';
-const sections={overview:'dashboard',healthTab:'healthPage',users:'accounts',hostingTab:'hostingPage',dbTab:'dbPage',fileTab:'filePage',logTab:'logPage',tunnelTab:'tunnelPage',toolTab:'toolPage',termTab:'consolePage'};
+const sections={overview:'dashboard',healthTab:'healthPage',sizeTab:'sizePage',users:'accounts',hostingTab:'hostingPage',dbTab:'dbPage',fileTab:'filePage',logTab:'logPage',tunnelTab:'tunnelPage',toolTab:'toolPage',termTab:'consolePage'};
 let folderPath='',modalDone=null;
 function syncTerminalLayout(){
   const wide=document.body.classList.contains('wideTerminal');
@@ -22,7 +22,7 @@ function page(section,record=true){
   }
   $('overview').hidden=!!data.TerminalOnly;
   $('users').hidden=!current||!!data.TerminalOnly;
-  $('healthTab').hidden=$('dbTab').hidden=$('fileTab').hidden=$('logTab').hidden=$('tunnelTab').hidden=$('termTab').hidden=!current;
+  $('healthTab').hidden=$('sizeTab').hidden=$('dbTab').hidden=$('fileTab').hidden=$('logTab').hidden=$('tunnelTab').hidden=$('termTab').hidden=!current;
   $('newUser').hidden=!current;
   $('refresh').hidden=!current||!['accounts','dashboard','filePage'].includes(section);
   syncTerminalLayout();
@@ -41,6 +41,7 @@ function clearWorkspace(){
   resetTools();
   resetLogs();
   resetHealth();
+  resetSizes();
   resetDatabase();
   resetTunnels();
   resetTransfers();
@@ -180,6 +181,7 @@ function wireWorkspace(){
   wireHosting();
   wireLogs();
   wireHealth();
+  wireSizes();
   wireDatabase();
   wireTunnels();
   wireTransfers();

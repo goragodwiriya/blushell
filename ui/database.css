@@ -11,7 +11,7 @@
 .dbSide .search{width:auto;max-width:none}
 .dbSide .search input{border:0;outline:none;width:100%}
 #dbList{overflow:auto;display:flex;flex-direction:column;gap:2px;min-height:0}
-.dbItem{flex-direction:column;align-items:flex-start;gap:0;border:0;border-radius:8px;padding:6px 10px;text-align:left;font-weight:600}
+.dbItem{flex-direction:column;align-items:flex-start;gap:0;border:0;border-radius:8px;padding:6px 10px;text-align:left;font-weight:500}
 .dbItem small{color:var(--muted);font-weight:400}
 .dbItem.selected{background:#eaf1ff;color:#2057cf}
 .dbItem.system{opacity:.6}
@@ -27,7 +27,7 @@
 #dbView h3:not(:first-child){margin-top:18px}
 .dbScroll{overflow:auto;max-height:calc(100vh - 340px);border:1px solid var(--line);border-radius:8px}
 .dbGrid{border-collapse:collapse;font-size:13px;min-width:100%}
-.dbGrid th{position:sticky;top:0;background:#f4f7fc;text-align:left;font-weight:600;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+.dbGrid th{position:sticky;top:0;background:#f4f7fc;text-align:left;font-weight:500;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
 .dbGrid th.sortable{cursor:pointer}
 .dbGrid th.sortable:hover{color:#2057cf}
 .dbGrid th[data-sort]:after{content:" " attr(data-sort);color:#2057cf}

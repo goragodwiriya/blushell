@@ -53,7 +53,7 @@
 </div>
 </section>
 <div id="notice" role="status" hidden></div>
-<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="healthTab">ตรวจสุขภาพ <span id="healthCount"></span></button><button id="users">บัญชีผู้ใช้</button>
+<nav class="views"><button id="overview" class="active">ภาพรวม</button><button id="healthTab">ตรวจสุขภาพ <span id="healthCount"></span></button><button id="sizeTab" hidden>ขนาดโฟลเดอร์</button><button id="users">บัญชีผู้ใช้</button>
 <button id="hostingTab">โฮสติ้ง</button><button id="dbTab">ฐานข้อมูล</button><button id="fileTab">ไฟล์ SFTP <span id="transferCount"></span></button><button id="logTab">Log</button><button id="tunnelTab">ส่งต่อพอร์ต <span id="tunnelCount"></span></button><button id="toolTab">เครื่องมือ</button><button id="termTab">&gt;_ Terminal</button></nav>
 <section id="hostingPage" hidden>
 <div class="bar"><h2>จัดการโฮสติ้ง <span id="operationCount"></span></h2><label class="search"><svg><use href="#search"/></svg><input id="findOperation" type="search" placeholder="ค้นหางานทุกหมวด" aria-label="ค้นหางานโฮสติ้ง"></label></div>
@@ -216,6 +216,11 @@
 </form>
 <div class="panel tunnelList"><table id="tunnelTable"></table><p id="tunnelNote" class="tunnelNote"></p></div>
 <div class="foot"><span>พอร์ตที่เปิดบน 127.0.0.1 ผู้ใช้คนอื่นบนเครื่องเดียวกันก็เชื่อมต่อได้ · การเปลี่ยนเครื่องหรือตัดการเชื่อมต่อจะปิดทุกรายการ</span></div>
+</section>
+<section id="sizePage" hidden>
+<div class="bar sizePageBar"><div><h2>ขนาดโฟลเดอร์</h2><span class="muted">อ่านอย่างเดียว นับเฉพาะดิสก์เดียวกับโฟลเดอร์นี้ ดิสก์อื่นที่ mount อยู่ข้างในเปิดดูแยกได้ · ชั้นบนสุดของดิสก์ใหญ่อาจใช้เวลาหลายนาที</span> <span id="sizeStatus" class="muted"></span></div>
+<div class="tools"><button id="sizeUp" hidden>ขึ้นไปหนึ่งชั้น</button><button id="sizeReload">อ่านใหม่</button></div></div>
+<div id="sizeBody"></div>
 </section>
 <section id="toolPage" hidden><div class="bar"><h2>เครื่องมือ SSH</h2><span id="toolStatus" class="muted">เลือกงานเพื่อดูตัวอย่างคำสั่ง</span><button id="checkTools" hidden>ตรวจคำสั่งใน PATH</button></div><div id="toolGrid"></div></section>
 <section id="accounts" hidden>
@@ -399,6 +404,7 @@
 <script src="logs.js"></script>
 <script src="health.js"></script>
 <script src="database.js"></script>
+<script src="sizes.js"></script>
 <script src="tunnels.js"></script>
 <script src="transfers.js"></script>
 <script src="import.js"></script>

@@ -1,7 +1,7 @@
 .views{overflow-x:auto;gap:20px}
 .views button{white-space:nowrap}
 #termTab{margin-left:auto;color:#1256ce;font-family:monospace}
-.linkButton{font-size:14px;font-weight:550;border:none;padding:0;background:none;color:#1758bc;text-align:left;overflow-wrap:anywhere}
+.linkButton{font-size:14px;font-weight:500;border:none;padding:0;background:none;color:#1758bc;text-align:left;overflow-wrap:anywhere}
 .linkButton:hover{color:#104299;text-decoration:underline}
 #userDetail .linkButton{display:block;margin-bottom:12px}
 #method{background:white;border:1px solid #d9e2f0;border-radius:7px;padding:8px;margin-top:5px;width:100%;font:inherit;color:inherit}
@@ -41,7 +41,7 @@
 .fileTable td{font-size:13px}
 .fileTable td:nth-child(4){font-family:monospace}
 .fileTable .pick{width:34px;padding-right:0;padding-left:16px}
-.fileTable td:nth-child(2){font-weight:550;overflow-wrap:anywhere;max-width:330px}
+.fileTable td:nth-child(2){font-weight:500;overflow-wrap:anywhere;max-width:330px}
 .fileTable tr.picked{background:#eef4ff}
 .fileTable td:last-child{white-space:nowrap}
 @media(max-width:1050px){.views{gap:14px}.fileTable td,.fileTable th{padding:10px 7px}.terminalBar>button{padding:7px}}
