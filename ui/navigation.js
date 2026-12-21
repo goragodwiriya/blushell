@@ -31,6 +31,8 @@ function captureView(){
       return {...view,label:'Log'};
     case 'healthPage':
       return {...view,label:'ตรวจสุขภาพ'};
+    case 'sizePage':
+      return {...view,label:'ขนาดโฟลเดอร์ '+sizeRoot,sizes:sizeRoot};
     case 'tunnelPage':
       return {...view,label:'ส่งต่อพอร์ต'};
     case 'dbPage':
@@ -81,6 +83,11 @@ function restoreView(view,folder){
     case 'filePage':
       if(folder)renderFolder(folder);
       $('location').value=folderPath;
+      break;
+    case 'sizePage':
+      if(view.sizes!==sizeRoot){sizeOpen.clear();sizeRoot=view.sizes;}
+      renderSizes();
+      if(!sizeCache.has(sizeRoot)&&sizeLoading!==sizeRoot)loadSize(sizeRoot);
       break;
     case 'dbPage':
       restoreDatabase(view);

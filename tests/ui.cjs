@@ -164,6 +164,12 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
       Rows:{Columns:['id','note'],Rows:[[String(q.Offset+1),null],[String(q.Offset+2),'<i class=injected>x</i>']]}};},
     DBQuery:async q=>{window.dbQueries=[...(window.dbQueries||[]),q];return {Failed:1,Error:"ERROR 1146 (42S02): Table 'shop_db.nope' doesn't exist",Elapsed:120,Partial:false,Statements:[
       {SQL:'SELECT id FROM orders',Done:true,Affected:-1,Results:[{Columns:['id'],Rows:[['1'],[null]],Truncated:false}]},{SQL:'SELECT * FROM nope',Done:false,Affected:-1,Results:[]}]};},
+    FolderSizes:async dir=>{window.sizeReads=[...(window.sizeReads||[]),dir];
+      const t={'/':{Total:30e9,Entries:[{Name:'home',Size:20e9,Dir:true},{Name:'var',Size:8e9,Dir:true},{Name:'swap.img',Size:1e9},{Name:'mnt',Size:0,Dir:true,Mount:true}],Rest:1e9,Root:true,Seconds:2},
+        '/home':{Total:20e9,Entries:[{Name:'bpo',Size:19e9,Dir:true}],Rest:1e9,Root:true,Seconds:0.4}}[dir];
+      if(!t)throw Error('ไม่พบโฟลเดอร์นี้ หรือบัญชีนี้เข้าไม่ได้');
+      return {Path:dir,Cut:false,Partial:false,...t};},
+    CancelFolderSizes:async()=>{},
     CheckHealth:async sudo=>{window.healthChecks=[...(window.healthChecks||[]),sudo];return {Root:false,Checked:1766059200,Skipped:['ค่าตั้ง SSH'],Findings:[
       {ID:'failed:nginx.service',Level:'critical',Group:'services',Title:'บริการขัดข้อง: nginx',Detail:'หยุดด้วยข้อผิดพลาด',Evidence:['bind() failed <b>'],
         Fixes:[{Label:'เริ่มใหม่',Kind:'command',Code:'health/restart',Target:'nginx.service',Write:true},{Label:'เปิดใน Log',Kind:'log',Code:'journal',Unit:'nginx.service'}]},
@@ -218,7 +224,7 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await shown('#welcome'),true);
   assert.equal(await shown('#meters'),false);
   assert.equal(await shown('#noServers'),true);
-  for(const id of ['#users','#healthTab','#dbTab','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
+  for(const id of ['#users','#healthTab','#sizeTab','#dbTab','#fileTab','#logTab','#termTab','#disconnect','#refresh'])assert.equal(await shown(id),false,id);
   assert.equal(await page.$eval('#mode',n=>n.textContent),'ยังไม่เชื่อมต่อ');
   assert.doesNotMatch(await page.evaluate(()=>document.body.innerText),/web-01|ข้อมูลตัวอย่าง|192\.0\.2\.10/);
   await page.click('#welcomeHosting');
@@ -463,6 +469,23 @@ const {launch}=require(process.env.PUPPETEER_CORE || 'puppeteer-core');
   assert.equal(await page.evaluate(()=>window.healthChecks.length),1);
   await page.click('#healthSudo');
   await page.waitForFunction(()=>window.healthChecks.at(-1)===true&&!busy);
+  await page.click('#overview');
+  // Folder sizes: a tree from /, one level per read, kept.
+  await page.click('#sizeTab');
+  await page.waitForFunction(()=>document.querySelector('#sizeBody .sizeTree')&&(window.sizeReads||[]).includes('/')&&!sizeLoading);
+  const sizeNames=()=>page.$$eval('#sizeBody .sizeRow:not(.sizeHead) .sizeName',l=>l.map(n=>n.textContent.replace(/^[▸▾]/,'')));
+  assert.deepEqual(await sizeNames(),['home','var','swap.img','mnt ดิสก์อื่น','ไฟล์เล็กอื่นในชั้นนี้']);
+  assert.match(await page.$eval('#sizeBody .sizeRow:nth-child(2)',n=>n.textContent),/19 GB66\.7%/);
+  assert.doesNotMatch(await page.$eval('#sizeBody',n=>n.textContent),/null/);
+  await page.click('#sizeBody .sizeRow:nth-child(2) .sizeToggle');
+  await page.waitForFunction(()=>window.sizeReads.includes('/home')&&!sizeLoading&&document.querySelectorAll('#sizeBody .sizeRow').length===8);
+  assert.deepEqual(await sizeNames(),['home','bpo','ไฟล์เล็กอื่นในชั้นนี้','var','swap.img','mnt ดิสก์อื่น','ไฟล์เล็กอื่นในชั้นนี้']);
+  await page.$$eval('#sizeBody .sizeRow:nth-child(2) .sizeTools button',l=>l.find(b=>b.textContent==='เปิดที่นี่').click());
+  assert.equal(await page.$eval('#sizeBody .sizeTrail',n=>n.textContent),'/home');
+  assert.equal(await shown('#sizeUp'),true);
+  assert.equal(await page.evaluate(()=>window.sizeReads.length),2);
+  await page.click('#navBack');
+  assert.equal(await page.$eval('#sizeBody .sizeTrail',n=>n.textContent),'/');
   await page.click('#overview');
   // Database manager: browse, sort, page, structure, console and history.
   await page.click('#dbTab');

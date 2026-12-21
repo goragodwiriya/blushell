@@ -24,7 +24,7 @@
 .watchBars em{display:block;background:#3272ee;height:100%;border-radius:7px}
 .watchBars div:nth-child(2) em{background:#13ae94}
 .watchBars div:nth-child(3) em{background:#8768e6}
-.watchRates b{display:block;font-weight:550;font-size:14px;font-variant-numeric:tabular-nums}
+.watchRates b{display:block;font-weight:500;font-size:14px;font-variant-numeric:tabular-nums}
 .watchLine{justify-content:space-between;flex-wrap:wrap;gap:2px 8px;border-top:1px solid var(--line);padding-top:10px}
 .watchAlert,#fleetMessage{color:#b0243b;overflow-wrap:anywhere;font-size:14px}
 .fleetBar.fleetTargets{margin:20px 0 10px;justify-content:space-between}
@@ -32,7 +32,7 @@
 #fleetList{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:white}
 .watchTarget{padding:10px 18px}
 .watchTarget+.watchTarget{border-top:1px solid var(--line)}
-.watchTarget strong{font-weight:550}
+.watchTarget strong{font-weight:500}
 #fleetList p{padding:4px 18px}
 #fleetMessage:empty{display:none}
 .fleetFoot{border-top:1px solid var(--line);padding-block:12px;color:var(--muted);font-size:13px}

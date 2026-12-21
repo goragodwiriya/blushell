@@ -13,7 +13,7 @@
 .transferRow{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .transferTitle{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .transferTitle b{overflow-wrap:anywhere}
-.transferDir{font-weight:700;color:var(--blue)}
+.transferDir{font-weight:500;color:var(--blue)}
 .transferPath{font-size:12px;overflow-wrap:anywhere}
 .transferFlag{font-size:11px;color:#a3242f;background:#ffedef;border-radius:10px;padding:0 7px}
 .transferState{margin-left:auto;font-size:12px;color:var(--muted);white-space:nowrap}

@@ -34,3 +34,25 @@
 #healthCount:empty{display:none}
 #healthCount.critical{background:#e04652}
 #healthCount.warning{background:#f0a020}
+#sizePage{margin-top:14px}
+#sizePage .sizePageBar{padding:0;margin-bottom:10px;align-items:flex-start}
+.sizePageBar h2{margin:0 0 2px}
+.sizeTrail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:15px;margin:4px 0 6px}
+.sizeTrail .sep{color:#a9bddc}
+.sizeInfo{margin:2px 0;font-size:13px}
+.sizeTree{display:grid;margin-top:10px;overflow:hidden}
+.sizeRow{display:grid;grid-template-columns:minmax(0,1fr) 90px minmax(150px,220px) auto;align-items:center;gap:12px;padding:6px 14px;border-bottom:1px solid var(--line);font-size:14px}
+.sizeRow:last-child{border-bottom:0}
+.sizeRow:hover{background:#f4f8ff}
+.sizeHead,.sizeHead:hover{background:#f7f9fd;color:var(--muted);font-size:12px;font-weight:500}
+.sizeName{display:flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}
+.sizeToggle{flex:none;width:22px;height:22px;padding:0;border:0;background:none;color:var(--muted);line-height:22px;text-align:center;font-weight:400}
+.sizeNum{text-align:right;font-variant-numeric:tabular-nums}
+.sizeFile{color:#2b3f5c}
+.sizeNote{color:var(--muted)}
+.sizeTag{font-size:12px;border-radius:10px;padding:1px 8px;background:#edf1f7;color:#586983}
+.sizeUse{display:inline-flex;align-items:center;gap:8px}
+.sizeUse b{font-weight:500;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.sizeBar{flex:1;height:8px;border-radius:5px;background:#e8edf5;overflow:hidden;min-width:90px}
+.sizeBar i{display:block;height:100%;background:var(--blue)}
+.sizeTools{display:inline-flex;flex-wrap:wrap;gap:4px 12px}
