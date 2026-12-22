@@ -137,9 +137,6 @@ exec "$@"
 // testSharedFolder saves and changes files with sudo in a folder other
 // accounts can write to.
 func testSharedFolder(t *testing.T, d *Desktop) {
-	saved := privateOwner
-	privateOwner = uint32(os.Getuid())
-	defer func() { privateOwner = saved }()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -176,6 +173,10 @@ func testSharedFolder(t *testing.T, d *Desktop) {
 // testRemoteSudo runs the file session's sudo mode against OpenSSH with
 // the stand-in, which starts the real sftp-server as the test account.
 func testRemoteSudo(t *testing.T, d *Desktop) {
+	// The stand-in's root is this account.
+	saved := privateOwner
+	privateOwner = uint32(os.Getuid())
+	defer func() { privateOwner = saved }()
 	dir := t.TempDir()
 	program := filepath.Join(dir, "sudo")
 	if err := os.WriteFile(program, []byte(sudoStandIn), 0o755); err != nil {
