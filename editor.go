@@ -67,18 +67,23 @@ func checkEditText(text string) error {
 
 // Always read the complete file. A truncated preview must never become a draft.
 func readEditFile(c *sftp.Client, name string) (editFile, error) {
+	return readEditAt(c, name, name)
+}
+
+// readEditAt reads the file whose real path is name through at.
+func readEditAt(c *sftp.Client, at, name string) (editFile, error) {
 	var out editFile
 	if !validPath(name) {
 		return out, errors.New("พาธไฟล์ไม่ถูกต้อง")
 	}
-	st, err := c.Lstat(name)
+	st, err := c.Lstat(at)
 	if err != nil {
 		return out, err
 	}
 	if !st.Mode().IsRegular() || st.Mode() != st.Mode().Perm() {
 		return out, errors.New("เลือกไฟล์ปกติที่ไม่มีสิทธิ์พิเศษ ห้ามแก้ไขผ่านลิงก์")
 	}
-	canonical, err := c.RealPath(name)
+	canonical, err := c.RealPath(at)
 	if err != nil {
 		return out, err
 	}
@@ -88,7 +93,7 @@ func readEditFile(c *sftp.Client, name string) (editFile, error) {
 	if st.Size() > editLimit {
 		return out, errors.New("แก้ไขไฟล์ได้สูงสุด 512 KiB")
 	}
-	file, err := c.Open(name)
+	file, err := c.Open(at)
 	if err != nil {
 		return out, err
 	}
@@ -98,7 +103,7 @@ func readEditFile(c *sftp.Client, name string) (editFile, error) {
 		return out, err
 	}
 	attr, ok := info.Sys().(*sftp.FileStat)
-	if !ok || info.Mode() != st.Mode() || attr.Size > editLimit {
+	if !ok || !sameFile(st, info) || attr.Size > editLimit {
 		return out, errors.New("ตรวจสอบสิทธิ์และขนาดไฟล์ไม่ได้")
 	}
 	data, err := io.ReadAll(io.LimitReader(file, editLimit+1))
@@ -187,71 +192,99 @@ func (d *Desktop) SaveEditor(name, revision, text string, sudo bool) (EditDocume
 		return doc, err
 	}
 	err := d.withFiles(sudo, func(c *sftp.Client) error {
-		if _, ok := c.HasExtension("posix-rename@openssh.com"); !ok {
-			return errors.New("SFTP เครื่องนี้ไม่รองรับ posix-rename จึงบันทึกไม่ได้")
+		next, err := saveText(c, name, revision, text, sudo, func(old string) { d.keepCopyLocked(name, old) })
+		if err == nil {
+			doc = d.document(name, next)
 		}
-		current, err := readEditFile(c, name)
-		if err != nil {
-			return err
-		}
-		conflict := errors.New("ไฟล์บนเซิร์ฟเวอร์เปลี่ยนแล้ว ยังไม่ได้บันทึก กรุณาคัดลอกร่างที่ต้องการเก็บก่อนอ่านใหม่")
-		if current.revision() != revision {
-			return conflict
-		}
-		if current.text == text {
-			doc = d.document(name, current)
-			return nil
-		}
-		// A writable directory alone must not grant write access to the file.
-		probe, err := c.OpenFile(name, os.O_WRONLY)
-		if err != nil {
-			return err
-		}
-		if err = probe.Close(); err != nil {
-			return err
-		}
-		// Keep staged content private even when the destination is web-accessible.
-		dir := path.Join(path.Dir(name), ".blu-edit-"+rand.Text())
-		if err := c.Mkdir(dir); err != nil {
-			return err
-		}
-		defer c.RemoveDirectory(dir)
-		if err := c.Chmod(dir, 0700); err != nil {
-			return err
-		}
-		tmp := path.Join(dir, "draft")
-		defer c.Remove(tmp)
-		next := current
-		next.text = text
-		if err := stageText(c, tmp, next); err != nil {
-			return err
-		}
-		staged, err := readEditFile(c, tmp)
-		if err != nil {
-			return err
-		}
-		if staged != next {
-			return errors.New("ไฟล์ชั่วคราวมีเนื้อหา เจ้าของ กลุ่ม หรือสิทธิ์ไม่ตรง จึงยกเลิกการบันทึก")
-		}
-		// SFTP has no compare-and-swap. Recheck immediately before rename.
-		latest, err := readEditFile(c, name)
-		if err != nil {
-			return err
-		}
-		if latest != current {
-			return conflict
-		}
-		// Keep the previous text even if the connection drops during rename.
-		version := EditVersion{rand.Text(), time.Now().UnixMilli(), len(current.text)}
-		d.files.backups = slices.Insert(d.files.backups, 0, editBackup{version, name, current.text})
-		if len(d.files.backups) > backupLimit {
-			d.files.backups = slices.Delete(d.files.backups, backupLimit, len(d.files.backups))
-		}
-		if err := c.PosixRename(tmp, name); err != nil {
-			return err
-		}
-		doc = d.document(name, next)
-		return nil
+		return err
 	})
 	return doc, err
+}
+
+// saveText does SaveEditor's work on c. keep gets the text about to be
+// replaced. As root the file, its copy and the rename all go through the
+// folder that was checked (rootFolder).
+func saveText(c *sftp.Client, name, revision, text string, sudo bool, keep func(old string)) (editFile, error) {
+	var none editFile
+	if !validPath(name) {
+		return none, errors.New("พาธไฟล์ไม่ถูกต้อง")
+	}
+	if _, ok := c.HasExtension("posix-rename@openssh.com"); !ok {
+		return none, errors.New("SFTP เครื่องนี้ไม่รองรับ posix-rename จึงบันทึกไม่ได้")
+	}
+	dir, at := path.Dir(name), name
+	folder := dir
+	if sudo {
+		pinned, release, err := rootFolder(c, dir)
+		if err != nil {
+			return none, err
+		}
+		defer release()
+		folder = pinned
+		at = path.Join(folder, path.Base(name))
+	}
+	current, err := readEditAt(c, at, name)
+	if err != nil {
+		return none, err
+	}
+	conflict := errors.New("ไฟล์บนเซิร์ฟเวอร์เปลี่ยนแล้ว ยังไม่ได้บันทึก กรุณาคัดลอกร่างที่ต้องการเก็บก่อนอ่านใหม่")
+	if current.revision() != revision {
+		return none, conflict
+	}
+	if current.text == text {
+		return current, nil
+	}
+	// A writable directory alone must not grant write access to the file.
+	probe, err := c.OpenFile(at, os.O_WRONLY)
+	if err != nil {
+		return none, err
+	}
+	if err = probe.Close(); err != nil {
+		return none, err
+	}
+	// Keep staged content private even when the destination is web-accessible.
+	base := ".blu-edit-" + rand.Text()
+	stage, done, err := privateStage(c, folder, dir, base)
+	if err != nil {
+		return none, err
+	}
+	defer done()
+	tmp := path.Join(stage, "draft")
+	defer c.Remove(tmp)
+	next := current
+	next.text = text
+	if err := stageText(c, tmp, next); err != nil {
+		return none, err
+	}
+	staged, err := readEditAt(c, tmp, path.Join(dir, base, "draft"))
+	if err != nil {
+		return none, err
+	}
+	if staged != next {
+		return none, errors.New("ไฟล์ชั่วคราวมีเนื้อหา เจ้าของ กลุ่ม หรือสิทธิ์ไม่ตรง จึงยกเลิกการบันทึก")
+	}
+	// SFTP has no compare-and-swap. Recheck immediately before rename.
+	latest, err := readEditAt(c, at, name)
+	if err != nil {
+		return none, err
+	}
+	if latest != current {
+		return none, conflict
+	}
+	// Keep the previous text even if the connection drops during rename.
+	keep(current.text)
+	if err := c.PosixRename(tmp, at); err != nil {
+		return none, err
+	}
+	return next, nil
+}
+
+// keepCopyLocked keeps text as the newest copy of name, ten copies in all.
+// Caller holds d.files.mu.
+func (d *Desktop) keepCopyLocked(name, text string) {
+	version := EditVersion{rand.Text(), time.Now().UnixMilli(), len(text)}
+	d.files.backups = slices.Insert(d.files.backups, 0, editBackup{version, name, text})
+	if len(d.files.backups) > backupLimit {
+		d.files.backups = slices.Delete(d.files.backups, backupLimit, len(d.files.backups))
+	}
 }

@@ -92,11 +92,14 @@ func openRoot(c *transport, ask func(again bool) (string, error)) (*sftp.Client,
 		s.Close()
 		return nil, err
 	}
+	// sudo let it through; sftp-server's greeting should follow at once.
+	c.netConn.SetDeadline(time.Now().Add(15 * time.Second))
 	client, err := sftp.NewClientPipe(out, stdin, sftp.UseConcurrentWrites(true))
 	if err != nil {
 		s.Close()
 		return nil, errors.New("เปิด SFTP ด้วย sudo ไม่สำเร็จ")
 	}
+	c.netConn.SetDeadline(time.Time{})
 	go func() {
 		client.Wait()
 		s.Close()

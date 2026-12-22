@@ -501,13 +501,14 @@ func (d *Desktop) transferClient(epoch uint64) (*sftp.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Transfers have no deadline; keepalive closes a dead link instead.
-	link.netConn.SetDeadline(time.Time{})
+	link.netConn.SetDeadline(time.Now().Add(15 * time.Second))
 	client, err := sftp.NewClient(link.Client, sftp.UseConcurrentWrites(true))
 	if err != nil {
 		link.Close()
 		return nil, errors.New("เปิด SFTP ไม่ได้ ตรวจสอบว่า SSH Server อนุญาต SFTP")
 	}
+	// Transfers have no deadline; keepalive closes a dead link instead.
+	link.netConn.SetDeadline(time.Time{})
 	q.link, q.client, q.epoch = link, client, epoch
 	return client, nil
 }

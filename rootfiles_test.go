@@ -134,6 +134,45 @@ fi
 exec "$@"
 `
 
+// testSharedFolder saves and changes files with sudo in a folder other
+// accounts can write to.
+func testSharedFolder(t *testing.T, d *Desktop) {
+	saved := privateOwner
+	privateOwner = uint32(os.Getuid())
+	defer func() { privateOwner = saved }()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(dir, "index.html")
+	os.WriteFile(name, []byte("old\n"), 0o640)
+	doc, err := d.OpenEditor(name, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.SaveEditor(name, doc.Revision, "new\n", true); err != nil {
+		t.Fatal("shared save", err)
+	}
+	if st, err := os.Stat(name); err != nil || st.Mode().Perm() != 0o640 {
+		t.Fatal(st, err)
+	}
+	for _, a := range [][3]string{{"chmod", name, "644"}, {"rename", name, "home.html"}, {"mkdir", filepath.Join(dir, "img"), ""},
+		{"chmod", filepath.Join(dir, "img"), "700"}, {"remove", filepath.Join(dir, "img"), ""}} {
+		if err := d.FileAction(a[0], a[1], a[2], true); err != nil {
+			t.Fatal(a, err)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "home.html"))
+	st, _ := os.Stat(filepath.Join(dir, "home.html"))
+	list, _ := os.ReadDir(dir)
+	if string(b) != "new\n" || st.Mode().Perm() != 0o644 || len(list) != 1 {
+		t.Fatal(string(b), st.Mode(), len(list))
+	}
+}
+
 // testRemoteSudo runs the file session's sudo mode against OpenSSH with
 // the stand-in, which starts the real sftp-server as the test account.
 func testRemoteSudo(t *testing.T, d *Desktop) {
@@ -187,6 +226,7 @@ func testRemoteSudo(t *testing.T, d *Desktop) {
 	if err := d.FileAction("rename", name, "renamed.conf", true); err != nil {
 		t.Fatal(err)
 	}
+	testSharedFolder(t, d)
 	// Home stays the account's home under sudo.
 	home, err := d.Files("", true)
 	if err != nil || home.Path != os.Getenv("HOME") {
