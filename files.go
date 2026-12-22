@@ -87,11 +87,13 @@ func (d *Desktop) withFiles(sudo bool, fn func(*sftp.Client) error) error {
 		if err != nil {
 			return err
 		}
+		conn.netConn.SetDeadline(time.Now().Add(15 * time.Second))
 		client, err := sftp.NewClient(conn.Client, sftp.UseConcurrentWrites(true))
 		if err != nil {
 			conn.Close()
 			return errors.New("เปิด SFTP ไม่ได้ ตรวจสอบว่า SSH Server อนุญาต SFTP")
 		}
+		conn.netConn.SetDeadline(time.Time{})
 		d.mu.Lock()
 		stale := d.epoch != epoch
 		d.mu.Unlock()
@@ -225,16 +227,65 @@ func validPath(name string) bool {
 	return strings.HasPrefix(name, "/") && name != "/" && path.Clean(name) == name && !strings.ContainsAny(name, "\x00\r\n")
 }
 
+var errSwapped = errors.New("ไฟล์หรือโฟลเดอร์เปลี่ยนไประหว่างทำงาน จึงหยุดไว้")
+
+// errSpecial is a pipe, socket or device: never opened (a FIFO would block
+// the open), so its mode is changed only without root, or in a Terminal.
+var errSpecial = errors.New("ไฟล์นี้ไม่ใช่ไฟล์ปกติหรือโฟลเดอร์ (เช่น pipe socket หรืออุปกรณ์) จึงไม่เปิดด้วยสิทธิ์ root")
+
+// openSame opens name and checks on the open handle that it is still the
+// file Lstat saw. Only regular files and folders: opening a FIFO or a
+// device could block or never end.
+func openSame(c *sftp.Client, name string, seen os.FileInfo) (*sftp.File, error) {
+	if !seen.Mode().IsRegular() && !seen.IsDir() {
+		return nil, errSpecial
+	}
+	f, err := c.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	now, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !sameFile(seen, now) {
+		f.Close()
+		return nil, errSwapped
+	}
+	return f, nil
+}
+
+// sameFile compares the kind and permissions, and the owner and group.
+func sameFile(a, b os.FileInfo) bool {
+	if a.Mode() != b.Mode() {
+		return false
+	}
+	sa, ok1 := a.Sys().(*sftp.FileStat)
+	sb, ok2 := b.Sys().(*sftp.FileStat)
+	return ok1 && ok2 && sa.UID == sb.UID && sa.GID == sb.GID
+}
+
 func (d *Desktop) FileAction(action, name, value string, sudo bool) error {
 	bad := errors.New("ชื่อไฟล์หรือคำสั่งไม่ถูกต้อง")
 	if !validPath(name) {
 		return bad
 	}
 	return d.withFiles(sudo, func(c *sftp.Client) error {
-		if action == "mkdir" {
-			return c.Mkdir(name)
+		// As root, everything below goes through the folder itself.
+		at := name
+		if sudo {
+			folder, release, err := rootFolder(c, path.Dir(name))
+			if err != nil {
+				return err
+			}
+			defer release()
+			at = path.Join(folder, path.Base(name))
 		}
-		st, err := c.Lstat(name)
+		if action == "mkdir" {
+			return c.Mkdir(at)
+		}
+		st, err := c.Lstat(at)
 		if err != nil {
 			return err
 		}
@@ -243,13 +294,13 @@ func (d *Desktop) FileAction(action, name, value string, sudo bool) error {
 			if !validName(value) {
 				return bad
 			}
-			dest := path.Join(path.Dir(name), value)
+			dest := path.Join(path.Dir(at), value)
 			if _, err = c.Lstat(dest); err == nil {
 				return os.ErrExist
 			} else if !os.IsNotExist(err) {
 				return err
 			}
-			return c.Rename(name, dest)
+			return c.Rename(at, dest)
 		case "chmod":
 			if len(value) != 3 || st.Mode()&os.ModeSymlink != 0 {
 				return bad
@@ -258,13 +309,28 @@ func (d *Desktop) FileAction(action, name, value string, sudo bool) error {
 			if err != nil {
 				return bad
 			}
-			return c.Chmod(name, os.FileMode(mode))
+			// On the open handle, checked to be the same file.
+			f, err := openSame(c, at, st)
+			if err != nil && !sudo && !errors.Is(err, errSwapped) {
+				// The account's own file it can't read.
+				return c.Chmod(at, os.FileMode(mode))
+			}
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			if at != name {
+				if _, err := handlePath(c, name); err != nil {
+					return err
+				}
+			}
+			return f.Chmod(os.FileMode(mode))
 		case "remove":
 			if st.IsDir() {
-				return c.RemoveDirectory(name)
+				return c.RemoveDirectory(at)
 			}
 			if st.Mode().IsRegular() || st.Mode()&os.ModeSymlink != 0 {
-				return c.Remove(name)
+				return c.Remove(at)
 			}
 		}
 		return bad

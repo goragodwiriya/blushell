@@ -24,6 +24,8 @@ jobs:
         run: make test
       - name: Vet the Windows build
         run: GOOS=windows go vet .
+      - name: Known vulnerabilities in Go and the modules
+        run: make vuln
       - name: SSH, SFTP, tunnels and sudo against a private sshd
         run: sh tests/openssh.sh
       - name: Customer source queries

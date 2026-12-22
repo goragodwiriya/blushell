@@ -3,7 +3,7 @@ VERSION := $(shell sed -n 's/^const version = "\(.*\)"$$/\1/p' main.go)
 LINUX_TAGS := desktop production webkit2_41
 WINDOWS_TAGS := desktop production
 
-.PHONY: linux windows notices deb release test clean
+.PHONY: linux windows notices deb release test clean vuln
 linux:
 	go build -trimpath -buildmode=pie -tags '$(LINUX_TAGS)' -ldflags '-s -w' -o dist/blushell .
 windows:
@@ -23,5 +23,7 @@ test:
 	go test ./...
 	go vet ./...
 	for f in ui/*.js; do node --check "$$f" || exit 1; done
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 clean:
 	rm -rf dist

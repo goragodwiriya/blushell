@@ -108,7 +108,9 @@ func keyLogin(signer ssh.Signer) *credential    { return &credential{signer: sig
 // answers the first password question of keyboard-interactive, as PAM-only
 // servers (PasswordAuthentication no) expect and as PuTTY does. A second
 // one means it was wrong, so it goes to the user instead of being sent again.
-func (c *credential) methods(t Target) []ssh.AuthMethod {
+// While the user types an answer conn has no deadline: only the server's
+// answers are timed, not the person.
+func (c *credential) methods(t Target, conn net.Conn) []ssh.AuthMethod {
 	var out []ssh.AuthMethod
 	if c.signer != nil {
 		out = append(out, ssh.PublicKeys(c.signer))
@@ -142,7 +144,9 @@ func (c *credential) methods(t Target) []ssh.AuthMethod {
 		for _, i := range open {
 			prompt.Questions = append(prompt.Questions, Question{questions[i], echos[i]})
 		}
+		conn.SetDeadline(time.Time{})
 		got, err := c.ask(prompt)
+		conn.SetDeadline(time.Now().Add(handshakeWait))
 		if err != nil {
 			return nil, err
 		}
@@ -192,6 +196,11 @@ func handshake(p Profile, auth *credential) (*transport, string, error) {
 	return handshakeContext(context.Background(), p, auth)
 }
 
+// handshakeWait bounds the server's side of a login. It ends with the
+// login: the connection is returned without a deadline, and each feature
+// sets its own.
+var handshakeWait = 15 * time.Second
+
 func handshakeContext(ctx context.Context, p Profile, auth *credential) (*transport, string, error) {
 	t := p.Target
 	if !t.valid() || p.Jump.set() && !p.Jump.Target.valid() {
@@ -204,7 +213,7 @@ func handshakeContext(ctx context.Context, p Profile, auth *credential) (*transp
 	}
 	stopCancel := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stopCancel()
-	conn.SetDeadline(time.Now().Add(15 * time.Second))
+	conn.SetDeadline(time.Now().Add(handshakeWait))
 	var seen string
 	config := &ssh.ClientConfig{User: t.User, HostKeyAlgorithms: keyAlgorithms(p.KeyType), HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 		seen = ssh.FingerprintSHA256(k)
@@ -214,7 +223,7 @@ func handshakeContext(ctx context.Context, p Profile, auth *credential) (*transp
 		return nil
 	}}
 	if auth != nil {
-		config.Auth = auth.methods(t)
+		config.Auth = auth.methods(t, conn)
 	}
 	c, ch, requests, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
@@ -238,6 +247,9 @@ func handshakeContext(ctx context.Context, p Profile, auth *credential) (*transp
 		}
 		return nil, "", errors.New("เข้าสู่ระบบ SSH ไม่สำเร็จ ตรวจสอบชื่อผู้ใช้และวิธียืนยันตัวตน")
 	}
+	// Left in place it would end the connection seconds later, under a sudo
+	// prompt or under every feature that shares a one-time-code login.
+	conn.SetDeadline(time.Time{})
 	t2 := &transport{ssh.NewClient(c, ch, requests), conn}
 	go t2.keepAlive(keepAliveEvery, keepAliveWait)
 	return t2, seen, nil
@@ -282,6 +294,7 @@ func dial(ctx context.Context, p Profile, auth *credential) (net.Conn, error) {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	// The channel open has no timeout of its own; the link's deadline bounds it.
+	jump.netConn.SetDeadline(time.Now().Add(handshakeWait))
 	conn, err := jump.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		jump.Close()
@@ -389,10 +402,12 @@ func (t *transport) keepAlive(every, wait time.Duration) {
 }
 
 func snapshot(c *transport) (Snapshot, error) {
+	c.netConn.SetDeadline(time.Now().Add(15 * time.Second))
 	data, err := runScript(c, script, 512*1024)
 	if err != nil {
 		return Snapshot{}, err
 	}
+	c.netConn.SetDeadline(time.Time{})
 	return parse(data)
 }
 

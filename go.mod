@@ -2,6 +2,8 @@ module github.com/goragodwiriya/blushell
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/pkg/sftp v1.13.13
