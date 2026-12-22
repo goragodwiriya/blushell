@@ -13,7 +13,7 @@ import (
 
 // The Makefile, the Debian package and the release workflow read the
 // version from here; ui/index.html shows the same one (TestVersion).
-const version = "0.22.0"
+const version = "0.22.1"
 
 //go:embed all:ui
 var assets embed.FS
